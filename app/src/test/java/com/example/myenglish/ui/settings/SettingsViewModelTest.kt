@@ -91,14 +91,25 @@ class SettingsViewModelTest {
 
     @Test fun `next step hint follows setup progress`() {
         val empty = SettingsState(isLoading = false)
-        assertTrue(empty.nextStepHint().startsWith("Passo 1"))
+        assertTrue(empty.nextStepHint().contains("API key"))
         val withToken = empty.copy(form = empty.form.copy(botToken = "t"))
-        assertTrue(withToken.nextStepHint().startsWith("Passo 2"))
+        assertTrue(withToken.nextStepHint().contains("API key"))
         val withChat = withToken.copy(form = withToken.form.copy(chatId = "1"))
-        assertTrue(withChat.nextStepHint().startsWith("Passo 3"))
+        assertTrue(withChat.nextStepHint().contains("API key"))
         val configured = withChat.copy(form = withChat.form.copy(geminiApiKey = "k"))
-        assertTrue(configured.nextStepHint().startsWith("Passo 4"))
+        assertTrue(configured.nextStepHint().contains("Telegram"))
         assertTrue(configured.copy(enabled = true, serviceRunning = true).nextStepHint().startsWith("Tudo certo"))
+    }
+
+    @Test fun `AI settings can be saved without Telegram but Telegram activation requires it`() = runTest {
+        val controller = FakeController(Settings(geminiApiKey = "key"))
+        val vm = SettingsViewModel(controller)
+        vm.onIntent(SettingsIntent.Save)
+        assertTrue(vm.state.value.errors.isEmpty())
+        vm.onIntent(SettingsIntent.ToggleTutor(true))
+        assertTrue(FormField.BotToken in vm.state.value.errors)
+        assertTrue(FormField.ChatId in vm.state.value.errors)
+        assertTrue(controller.enabledCalls.isEmpty())
     }
 
     @Test fun `switching provider preserves separate API keys and validates selected provider`() {

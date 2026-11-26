@@ -133,7 +133,7 @@ class TutorEngine(
 
     private suspend fun sendNewQuestion(settings: Settings) = actionMutex.withLock {
         val state = stateRepository.current()
-        val raw = generate(settings, TutorPrompts.questionPrompt(settings.level, state.recentQuestions))
+        val raw = generateForTutor(settings, TutorPrompts.questionPrompt(settings.level, state.recentQuestions))
         val question = TutorPrompts.cleanQuestion(raw)
         telegram.sendMessage(settings.botToken, settings.chatId, TutorPrompts.formatQuestion(question))
         stateRepository.onQuestionSent(question, clock())
@@ -141,7 +141,7 @@ class TutorEngine(
 
     private suspend fun evaluateAnswer(settings: Settings, answer: String) = actionMutex.withLock {
         val state = stateRepository.current()
-        val raw = generate(
+        val raw = generateForTutor(
             settings,
             TutorPrompts.evaluationPrompt(settings.level, state.pendingQuestion, answer, state.recentQuestions),
             jsonOutput = true,
@@ -199,7 +199,7 @@ class TutorEngine(
         deliverEvaluation(settings, raw)
     }
 
-    private suspend fun generate(settings: Settings, prompt: String, jsonOutput: Boolean = false): String =
+    suspend fun generateForTutor(settings: Settings, prompt: String, jsonOutput: Boolean = false): String =
         when (settings.aiProvider) {
             AiProvider.GEMINI -> gemini.generate(settings.activeApiKey, settings.activeModel, prompt, jsonOutput)
             AiProvider.GROK -> grok.generate(settings.activeApiKey, settings.activeModel, prompt, jsonOutput)

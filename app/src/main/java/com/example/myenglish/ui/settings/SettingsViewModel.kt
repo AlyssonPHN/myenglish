@@ -60,7 +60,7 @@ class SettingsViewModel(
                 sendEffect(SettingsEffect.ShowMessage(controller.testConnection(form.toSettings(currentState.enabled))))
             }
             SettingsIntent.SendQuestionNow -> runAction(BusyAction.SendingQuestion) {
-                validateAndSave() ?: return@runAction
+                validateAndSave(requireTelegram = true) ?: return@runAction
                 controller.sendQuestionNow()
                 sendEffect(SettingsEffect.ShowMessage("Pergunta enviada no Telegram"))
             }
@@ -78,7 +78,7 @@ class SettingsViewModel(
 
     private fun toggle(enable: Boolean) = runAction(BusyAction.Toggling) {
         if (enable) {
-            validateAndSave() ?: return@runAction
+            validateAndSave(requireTelegram = true) ?: return@runAction
             controller.setEnabled(true)
             setState { copy(enabled = true) }
             sendEffect(SettingsEffect.RequestNotificationPermission)
@@ -126,8 +126,8 @@ class SettingsViewModel(
     }
 
     /** Returns the saved settings, or null (and shows errors) when the form is invalid. */
-    private suspend fun validateAndSave(): com.example.myenglish.data.settings.Settings? {
-        val errors = currentState.form.validate()
+    private suspend fun validateAndSave(requireTelegram: Boolean = currentState.enabled): com.example.myenglish.data.settings.Settings? {
+        val errors = currentState.form.validate(requireTelegram)
         if (errors.isNotEmpty()) {
             showErrors(errors)
             return null

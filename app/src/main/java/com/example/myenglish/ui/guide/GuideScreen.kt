@@ -61,8 +61,8 @@ fun GuideScreen(firstLaunch: Boolean, onClose: () -> Unit) {
         ) {
             GuideSection("📚 O que é") {
                 Paragraph(
-                    "O MyEnglish é o seu tutor de inglês no Telegram. De tempos em tempos ele envia uma pergunta " +
-                        "em inglês para você. Você responde no próprio chat, por texto ou áudio, e recebe a sua frase corrigida, " +
+                    "O MyEnglish é seu tutor de inglês no app e, opcionalmente, no Telegram. Você responde em inglês " +
+                        "e recebe a sua frase corrigida, " +
                         "uma explicação em português, uma nota de 0 a 10 e a próxima pergunta."
                 )
                 Paragraph(
@@ -71,7 +71,15 @@ fun GuideScreen(firstLaunch: Boolean, onClose: () -> Unit) {
                 )
             }
 
+            GuideSection("💬 Conversar no app") {
+                Paragraph("No menu de opções no canto superior do chat, abra Configurações. Escolha o provedor de IA, informe a API key e o modelo e toque em Salvar. Volte ao chat para conversar.")
+                Bullet("Escreva em inglês ou toque em Nova pergunta. O tutor mostra a correção e a próxima pergunta.")
+                Bullet("O histórico do app fica neste aparelho e é independente do Telegram. O chat do app aceita texto; áudios continuam disponíveis no Telegram.")
+                Bullet("Perguntas automáticas e o serviço em segundo plano são exclusivos do Telegram.")
+            }
+
             GuideSection("🚀 Primeiros passos (uma vez só)") {
+                Paragraph("Abra Configurações pelo menu no canto superior do chat. Os passos abaixo configuram o Telegram, que é opcional para conversar no próprio app.")
                 Step(1, buildAnnotatedString {
                     append("No Telegram, abra o ")
                     link("@BotFather", BOT_FATHER_URL)
@@ -135,7 +143,7 @@ fun GuideScreen(firstLaunch: Boolean, onClose: () -> Unit) {
                 Bullet("O uso das APIs pode consumir créditos ou gerar cobrança; confira os preços e limites do provedor escolhido.")
             }
 
-            GuideSection("⏰ Quando as perguntas chegam") {
+            GuideSection("⏰ Quando as perguntas chegam no Telegram") {
                 Bullet("Uma pergunta nova é enviada quando você fica sem conversar com o tutor pelo tempo definido em \"Intervalo\" (mínimo de 15 minutos).")
                 Bullet("Perguntas automáticas só chegam entre a hora de início e a de fim. Se início e fim forem iguais, o tutor fica ativo o dia todo.")
                 Bullet("Suas respostas são corrigidas a qualquer hora, mesmo fora desse horário.")
@@ -143,13 +151,14 @@ fun GuideScreen(firstLaunch: Boolean, onClose: () -> Unit) {
             }
 
             GuideSection("📱 O que cada botão faz") {
-                Bullet("Tutor (botão no topo): liga ou pausa o tutor. Ligado, aparece uma notificação fixa e o app continua funcionando em segundo plano, mesmo depois de reiniciar o celular.")
+                Bullet("Menu de opções no chat: abre as configurações ou este guia.")
+                Bullet("Tutor nas configurações: liga ou pausa o tutor do Telegram. Ligado, aparece uma notificação fixa e o app continua funcionando em segundo plano, mesmo depois de reiniciar o celular.")
                 Bullet("Enviar pergunta agora: manda uma pergunta imediatamente no Telegram.")
                 Bullet("Detectar: descobre o seu Chat ID (envie /start ao bot antes).")
                 Bullet("Salvar: grava as configurações.")
-                Bullet("Testar conexão: confere o token do bot e a chave do provedor de IA selecionado e envia uma mensagem de teste.")
+                Bullet("Testar conexão: verifica a chave de IA; se o Telegram estiver configurado, verifica também o bot e envia uma mensagem de teste.")
                 Bullet("Liberar otimização de bateria: evita que o Android pause o tutor. Recomendado.")
-                Bullet("Modelo: toque em \"Buscar modelos disponíveis\" para carregar os que sua API key pode usar e selecione um. Se algum responder com erro 503, tente outro modelo da lista.")
+                Bullet("Modelo: toque em \"Buscar modelos de...\" para carregar os que sua API key pode usar e selecione um. Se algum responder com erro 503, tente outro modelo da lista.")
             }
 
             GuideSection("🛠️ Problemas comuns") {
@@ -159,13 +168,13 @@ fun GuideScreen(firstLaunch: Boolean, onClose: () -> Unit) {
                 Problem("Erro 409 / conflito", "O bot está sendo usado em outro aparelho ou serviço. Use um bot só seu.")
                 Problem("Erro de limite ou créditos (429)", "O limite do provedor de IA foi atingido ou faltam créditos. Confira a conta do provedor e tente mais tarde.")
                 Problem("O tutor parou sozinho", "Alguns celulares (Xiaomi, Samsung, Motorola…) fecham apps em segundo plano. Libere a otimização de bateria e permita o \"início automático\" nas configurações do aparelho.")
-                Paragraph("O último erro sempre aparece no cartão \"Tutor\" da tela principal.")
+                Paragraph("O último erro do Telegram aparece no cartão \"Tutor no Telegram\" das configurações.")
             }
 
             GuideSection("🔒 Privacidade") {
                 Paragraph(
-                    "O token, o Chat ID e as API keys ficam salvos só neste aparelho. As suas mensagens vão para " +
-                        "o Telegram e para o provedor escolhido (Google Gemini, xAI Grok ou Groq Cloud), para gerar e corrigir respostas."
+                    "O token, o Chat ID, as API keys e o histórico do chat no app ficam salvos neste aparelho, sem criptografia. " +
+                        "As mensagens vão ao provedor de IA escolhido; as conversas do Telegram também passam pelo Telegram."
                 )
             }
 

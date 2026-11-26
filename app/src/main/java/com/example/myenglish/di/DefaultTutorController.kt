@@ -66,18 +66,21 @@ class DefaultTutorController(
     }
 
     override suspend fun testConnection(settings: Settings): String {
-        val botName = telegram.getMe(settings.botToken)
+        val botName = if (settings.botToken.isNotBlank() && settings.chatId.isNotBlank()) {
+            telegram.getMe(settings.botToken)
+        } else null
         when (settings.aiProvider) {
             AiProvider.GEMINI -> gemini.generate(settings.activeApiKey, settings.activeModel, "Reply with the single word: OK")
             AiProvider.GROK -> grok.generate(settings.activeApiKey, settings.activeModel, "Reply with the single word: OK")
             AiProvider.GROQ_CLOUD -> groqCloud.generate(settings.activeApiKey, settings.activeModel, "Reply with the single word: OK")
         }
-        if (settings.chatId.isNotBlank()) {
+        if (botName != null) {
             telegram.sendMessage(settings.botToken, settings.chatId, "✅ MyEnglish conectado! Envie /help para ver os comandos.")
         }
         return buildString {
-            append("Bot @$botName OK • ${settings.aiProvider.label} OK")
-            if (settings.chatId.isNotBlank()) append(" • mensagem de teste enviada")
+            if (botName != null) append("Bot @$botName OK • ")
+            append("${settings.aiProvider.label} OK")
+            if (botName != null) append(" • mensagem de teste enviada")
         }
     }
 

@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -70,12 +69,11 @@ import com.example.myenglish.ui.guide.BOT_FATHER_URL
 import com.example.myenglish.ui.guide.GEMINI_KEY_URL
 import com.example.myenglish.ui.guide.GROK_KEY_URL
 import com.example.myenglish.ui.guide.GROQ_CLOUD_KEY_URL
-import com.example.myenglish.ui.guide.GuideScreen
 import com.example.myenglish.ui.theme.MyEnglishTheme
 
 /** Stateful entry point: wires the ViewModel and handles one-shot effects. */
 @Composable
-fun SettingsRoute(viewModel: SettingsViewModel) {
+fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -112,12 +110,7 @@ fun SettingsRoute(viewModel: SettingsViewModel) {
         }
     }
 
-    if (state.showGuide) {
-        BackHandler { viewModel.onIntent(SettingsIntent.CloseGuide) }
-        GuideScreen(firstLaunch = state.firstLaunch, onClose = { viewModel.onIntent(SettingsIntent.CloseGuide) })
-    } else {
-        SettingsScreen(state = state, snackbarHostState = snackbarHostState, onIntent = viewModel::onIntent)
-    }
+    SettingsScreen(state = state, snackbarHostState = snackbarHostState, onIntent = viewModel::onIntent, onBack = onBack)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -126,11 +119,13 @@ fun SettingsScreen(
     state: SettingsState,
     snackbarHostState: SnackbarHostState,
     onIntent: (SettingsIntent) -> Unit,
+    onBack: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("MyEnglish Tutor") },
+                title = { Text("Configurações") },
+                navigationIcon = { TextButton(onClick = onBack) { Text("Voltar") } },
                 actions = { TextButton(onClick = { onIntent(SettingsIntent.OpenGuide) }) { Text("Ajuda") } },
             )
         },
@@ -179,7 +174,7 @@ fun SettingsScreen(
 
 @Composable
 private fun StatusCard(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
-    SectionCard("Tutor") {
+    SectionCard("Tutor no Telegram") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (state.enabled) "Ativado" else "Pausado", fontWeight = FontWeight.Bold)
@@ -228,7 +223,7 @@ private fun StatusCard(state: SettingsState, onIntent: (SettingsIntent) -> Unit)
 @Composable
 private fun TelegramCard(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
     val uriHandler = LocalUriHandler.current
-    SectionCard("Telegram") {
+    SectionCard("Telegram (opcional)") {
         Text(
             "1. No Telegram, fale com @BotFather, envie /newbot e copie o token.\n" +
                 "2. Abra o seu bot e envie /start.\n" +
@@ -270,7 +265,10 @@ private fun GeminiCard(state: SettingsState, onIntent: (SettingsIntent) -> Unit)
             "Escolha o provedor de IA. As perguntas e correções usam a chave e a conta do provedor selecionado.",
             style = MaterialTheme.typography.bodySmall,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
             AiProvider.entries.forEach { provider ->
                 FilterChip(
                     selected = state.form.aiProvider == provider,

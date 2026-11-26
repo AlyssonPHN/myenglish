@@ -62,14 +62,12 @@ data class SettingsState(
 
 /** Contextual "what should I do now?" hint shown on the status card. */
 fun SettingsState.nextStepHint(): String = when {
-    form.botToken.isBlank() ->
-        "Passo 1 de 4: crie seu bot no @BotFather (Telegram) e cole o token no campo \"Token do bot\"."
-    form.chatId.isBlank() ->
-        "Passo 2 de 4: envie /start para o seu bot no Telegram e toque em \"Detectar\"."
     form.activeApiKey.isBlank() ->
-        "Passo 3 de 4: crie uma API key para ${form.aiProvider.label} e cole no campo correspondente."
+        "Configure a API key de ${form.aiProvider.label}, salve e volte ao chat."
+    form.botToken.isBlank() || form.chatId.isBlank() ->
+        "Para conversar no app, salve as configurações. O Telegram é opcional."
     !enabled ->
-        "Passo 4 de 4: toque em \"Testar conexão\" e depois ative o tutor no botão acima."
+        "Para usar também o Telegram, teste a conexão e ative o tutor."
     !serviceRunning ->
         "O tutor está ativado, mas o serviço não está rodando. Desative e ative de novo e libere a otimização de bateria."
     else ->
@@ -127,11 +125,12 @@ fun Settings.toForm() = SettingsForm(
     activeEndHour = activeEndHour.toString(),
 )
 
-fun SettingsForm.validate(): Map<FormField, String> = buildMap {
-    if (botToken.isBlank()) put(FormField.BotToken, "Informe o token do bot")
-    else if (!BOT_TOKEN_REGEX.matches(botToken.trim())) put(FormField.BotToken, "Formato esperado: 123456:ABC...")
-    if (chatId.isBlank()) put(FormField.ChatId, "Informe o Chat ID (ou toque em Detectar)")
-    else if (chatId.trim().toLongOrNull() == null) put(FormField.ChatId, "Chat ID deve ser numérico")
+fun SettingsForm.validate(requireTelegram: Boolean = false): Map<FormField, String> = buildMap {
+    val checkTelegram = requireTelegram || botToken.isNotBlank() || chatId.isNotBlank()
+    if (checkTelegram && botToken.isBlank()) put(FormField.BotToken, "Informe o token do bot")
+    else if (botToken.isNotBlank() && !BOT_TOKEN_REGEX.matches(botToken.trim())) put(FormField.BotToken, "Formato esperado: 123456:ABC...")
+    if (checkTelegram && chatId.isBlank()) put(FormField.ChatId, "Informe o Chat ID (ou toque em Detectar)")
+    else if (chatId.isNotBlank() && chatId.trim().toLongOrNull() == null) put(FormField.ChatId, "Chat ID deve ser numérico")
     if (activeApiKey.isBlank()) put(FormField.AiApiKey, "Informe a API key de ${aiProvider.label}")
     if (activeModel.isBlank()) put(FormField.GeminiModel, "Informe o modelo")
     val interval = intervalMinutes.trim().toIntOrNull()

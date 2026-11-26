@@ -31,8 +31,11 @@ data class Settings(
     val activeEndHour: Int = 22,
     val enabled: Boolean = false,
 ) {
+    val isAiConfigured: Boolean
+        get() = activeApiKey.isNotBlank() && activeModel.isNotBlank()
+
     val isConfigured: Boolean
-        get() = botToken.isNotBlank() && chatId.isNotBlank() && activeApiKey.isNotBlank() && activeModel.isNotBlank()
+        get() = botToken.isNotBlank() && chatId.isNotBlank() && isAiConfigured
 
     val activeApiKey: String
         get() = when (aiProvider) {

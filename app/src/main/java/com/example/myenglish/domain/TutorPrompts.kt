@@ -1,6 +1,7 @@
 package com.example.myenglish.domain
 
 import com.example.myenglish.data.settings.EnglishLevel
+import com.example.myenglish.data.chat.ChatMessage
 import org.json.JSONObject
 
 data class Evaluation(
@@ -17,11 +18,23 @@ data class Evaluation(
 object TutorPrompts {
 
     fun questionPrompt(level: EnglishLevel, recentQuestions: List<String>): String = """
-        You are a friendly English tutor chatting on Telegram with a Brazilian Portuguese speaker whose English level is ${level.name} (CEFR).
+        You are a friendly English tutor chatting with a Brazilian Portuguese speaker whose English level is ${level.name} (CEFR).
         Write ONE short open-ended question in English that makes the student practice writing a few sentences.
         Vary topics (daily life, work, travel, food, opinions, hypotheticals, past experiences, future plans) and use grammar and vocabulary appropriate for the level.
         ${recentBlock(recentQuestions)}
         Reply with only the question text, with no preamble, quotes or translation.
+    """.trimIndent()
+
+    fun inAppEvaluationPrompt(
+        level: EnglishLevel,
+        question: String?,
+        answer: String,
+        history: List<ChatMessage>,
+    ): String = """
+        ${evaluationPrompt(level, question, answer, emptyList())}
+
+        Recent conversation context (the student's current answer is given above):
+        ${history.takeLast(10).joinToString("\n") { "${it.role.name}: ${it.text.take(1200)}" }}
     """.trimIndent()
 
     fun evaluationPrompt(level: EnglishLevel, question: String?, answer: String, recentQuestions: List<String>): String = """
