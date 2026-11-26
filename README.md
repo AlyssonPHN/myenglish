@@ -1,6 +1,125 @@
 # MyEnglish — English Tutor via Telegram + Gemini/Grok
 
-🇧🇷 [Português](#-português) · 🇺🇸 [English](#-english)
+🇺🇸 [English](#-english) ·  🇧🇷 [Português](#-português)
+
+---
+## 🇺🇸 English
+
+### What it is
+
+**MyEnglish** is a native Android app (Kotlin + Jetpack Compose, **MVI** architecture) that acts as a personal English tutor, with a choice of **Gemini (Google)**, **Grok (xAI)** or **Groq Cloud**:
+
+1. At configurable intervals, the app generates an English question with the selected AI provider and sends it to you on **Telegram**.
+2. You reply directly in the Telegram chat — **by text or voice message** 🎙️.
+3. The app picks up your reply (via *long polling*), asks the selected AI to correct/evaluate it, and sends back **a corrected version + feedback in Portuguese + a score (0–10)**, together with the **next question**. Voice replies are transcribed; pronunciation assessment is available with Gemini.
+
+Each user configures their Telegram credentials and an API key for the selected AI provider. Groq Cloud offers a free tier subject to limits and change; xAI/Grok usage may incur charges.
+
+### Features
+
+- **In-app "How to use" guide**: opens automatically on first launch and can be reopened from the **Ajuda** (help) button (step-by-step setup, commands, schedule rules, what each button does, troubleshooting and privacy).
+- **Next-step hint** on the "Tutor" card that follows setup progress (Step 1 of 4 … "All set!"), plus shortcuts to open @BotFather and AI Studio and helper text under each field.
+- Questions adapted to the learner's level (A1–C2).
+- **AI provider**: choose Gemini, Grok (xAI) or Groq Cloud; each provider keeps its own key and model.
+- **Voice answers**: send a voice message (up to 2 min). Gemini analyzes audio directly and can provide approximate pronunciation tips. Grok transcribes the audio through xAI's speech API and evaluates the transcript; it does not assess pronunciation.
+- Groq Cloud transcribes audio with Whisper Large V3 Turbo and evaluates the transcript; it does not assess pronunciation.
+- **Available models**: enter the key and tap **Buscar modelos disponíveis** (Fetch available models) to load models compatible with the selected provider. A listed model may still be temporarily unavailable or require credits.
+- Configurable interval between questions (minimum 15 min, default 60 min).
+- Configurable active hours (default 8:00–22:00; windows crossing midnight are supported; start = end means "always active").
+- No new question while you are chatting (the interval counts from the last activity).
+- Automatic Chat ID detection (**Detectar** button).
+- **Testar conexão** (test connection) button: validates the bot token and Gemini key and sends a test message.
+- **Enviar pergunta agora** (send question now) button.
+- Restarts automatically after device reboot or app update.
+- Telegram chat commands:
+
+| Command | Action |
+|---------|--------|
+| `/start`, `/id` | Replies with that chat's Chat ID |
+| `/next` | Sends a new question |
+| `/help` | Shows help |
+| any text | Evaluated as the answer to the pending question |
+| voice message / audio | Gemini: correction + approximate pronunciation tips; Grok: transcription and text correction |
+
+### Setup (end user)
+
+1. In Telegram, open **@BotFather**, send `/newbot` and copy the bot **token**.
+2. Open the chat with your bot and send `/start`.
+3. In the app, paste the token and tap **Detectar** to fill in the Chat ID.
+4. In **Inteligência artificial**, choose Gemini, Grok (xAI) or Groq Cloud, create a key at <https://aistudio.google.com/apikey>, <https://console.x.ai/team/default/api-keys> or <https://console.groq.com/keys>, paste it and tap **Buscar modelos disponíveis**. Groq Cloud's free quota is limited; xAI's API may be paid.
+5. Choose level, interval and active hours → **Salvar** (save) → **Testar conexão** (test).
+6. Turn the tutor switch on. Grant the notification permission and, ideally, disable battery optimization for the app (button at the bottom of the screen).
+
+> **Why does each user need their own bot?** The Telegram Bot API allows only one `getUpdates` consumer per bot. Multiple devices polling the same bot get **409 Conflict** errors and messages are lost. A shared bot would require a server with a webhook.
+
+### Architecture
+
+```
+UI (Compose) ──Intent──▶ SettingsViewModel (MVI) ──▶ TutorController
+     ▲                         │                          │
+     └──── State / Effect ─────┘                          ▼
+                                     TutorService (Foreground) / QuestionWorker (WorkManager)
+                                                          │
+                                                     TutorEngine
+                                              ┌───────────┼───────────┐
+                                         TelegramApi   GeminiApi / GrokApi   Repositories (DataStore)
+```
+
+**Layers and packages** (`app/src/main/java/com/example/myenglish/`):
+
+| Package | Responsibility |
+|---------|----------------|
+| `ui/mvi` | Base `MviViewModel`: `state` (StateFlow), `effects` (Channel → Flow), `setState`, `sendEffect` |
+| `ui/settings` | MVI contract (`SettingsState`, `SettingsIntent`, `SettingsEffect`), pure reducer, ViewModel and Compose screen |
+| `ui/guide` | `GuideScreen` (usage guide), shown through `SettingsState.showGuide` |
+| `domain` | `TutorEngine` (core logic), `TutorPrompts` (prompts and Gemini JSON parsing), `TutorSchedule` (time rules), `TutorController` interface |
+| `data/telegram` | Bot API client: `getMe`, `deleteWebhook`, `getUpdates`, `sendMessage` (splits texts > 4000 chars) |
+| `data/gemini`, `data/grok`, `data/groqcloud` | Gemini, xAI Grok and Groq Cloud clients (`chat/completions`, `models`, speech transcription) |
+| `data/settings`, `data/state` | DataStore persistence: user settings and tutor state (Telegram offset, pending question, recent history, last error) |
+| `service` | `TutorService` (Foreground Service) and `BootReceiver` |
+| `worker` | `QuestionWorker` + `TutorScheduler` (periodic WorkManager) |
+| `di` | `AppContainer` (manual DI) and `DefaultTutorController` |
+
+**MVI flow:**
+- The screen emits `SettingsIntent`s (field edit, save, toggle, detect, test…).
+- Form edits go through a **pure reducer** (`SettingsReducer`) with no side effects.
+- Async actions run in the ViewModel with a busy indicator; results become a new `SettingsState` or a `SettingsEffect` (snackbar, permission request, open battery settings).
+
+**Background execution (reliability):**
+- **Foreground Service** (type `specialUse`, persistent notification): long-polling loop (`getUpdates` with a 25 s timeout) + scheduled-question check. Near real-time replies. On errors it backs off exponentially from 5 s up to 5 min.
+- **WorkManager** (periodic, ≥ 15 min, requires network): safety net if the system kills the service — tries to restart it, processes pending replies and sends the scheduled question. Doze-friendly.
+- **BootReceiver**: reschedules everything after `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED`.
+- `TutorEngine` uses two `Mutex`es: one ensures a single `getUpdates` at a time; the other serializes question sending and answer evaluation.
+- The Telegram offset always advances, even if evaluation fails (the user gets a ⚠️ warning), avoiding reprocessing loops.
+- Messages from other chats are ignored (except `/start` and `/id`).
+
+### Stack
+
+- Kotlin 2.2, AGP 9.5 (built-in Kotlin), Gradle 9.6, JDK 17
+- minSdk 31 (Android 12), target/compileSdk 37
+- Jetpack Compose + Material 3, Lifecycle ViewModel
+- WorkManager, DataStore Preferences
+- OkHttp + org.json, Kotlin Coroutines
+
+### Build and tests
+
+```bash
+./gradlew assembleDebug          # build debug APK
+./gradlew installDebug           # install on connected device/emulator
+./gradlew testDebugUnitTest      # unit tests
+./gradlew lintDebug              # lint
+```
+
+Unit tests (`app/src/test`): time rules, prompt/parsing, Telegram/Gemini/Grok parsers and `SettingsViewModel` (with a fake controller).
+
+### Limitations and notes
+
+- Keys (bot token and Gemini/xAI keys) are stored **unencrypted** in DataStore; app backup is disabled (`allowBackup=false`).
+- The real end-to-end Telegram/Gemini flow was not tested in the development environment (network blocked `api.telegram.org`); UI, service, WorkManager and permissions were verified on an emulator.
+- On **Google Play**, the `specialUse` service type and the direct battery-optimization exemption request require justification/review. There is no such restriction for APK sideloading.
+- UI texts are hardcoded in Portuguese (no full i18n `strings.xml`).
+- Availability and limits depend on the provider. Groq Cloud's free quota may change or be reached; xAI Grok and speech transcription may incur charges. Check limits and pricing before use.
+- Audio: 2-minute limit (and < 20 MB, Telegram's `getFile` limit); uses more quota than text; pronunciation feedback is an AI estimate, not a precise phonetic assessment.
 
 ---
 
@@ -121,123 +240,3 @@ Testes unitários (`app/src/test`): regras de horário, prompts/parsing, parsers
 - Os textos estão fixos em português (sem `strings.xml` de i18n completo).
 - A disponibilidade e os limites dependem do provedor. Groq Cloud tem cotas gratuitas que podem mudar ou ser atingidas; xAI Grok e transcrição de áudio podem gerar cobrança. Confira limites e preços antes de usar.
 - Áudios: limite de 2 minutos (e < 20 MB, limite do `getFile` do Telegram); consomem mais cota que texto; o feedback de pronúncia é uma estimativa da IA, não uma avaliação fonética precisa.
-
----
-
-## 🇺🇸 English
-
-### What it is
-
-**MyEnglish** is a native Android app (Kotlin + Jetpack Compose, **MVI** architecture) that acts as a personal English tutor, with a choice of **Gemini (Google)**, **Grok (xAI)** or **Groq Cloud**:
-
-1. At configurable intervals, the app generates an English question with the selected AI provider and sends it to you on **Telegram**.
-2. You reply directly in the Telegram chat — **by text or voice message** 🎙️.
-3. The app picks up your reply (via *long polling*), asks the selected AI to correct/evaluate it, and sends back **a corrected version + feedback in Portuguese + a score (0–10)**, together with the **next question**. Voice replies are transcribed; pronunciation assessment is available with Gemini.
-
-Each user configures their Telegram credentials and an API key for the selected AI provider. Groq Cloud offers a free tier subject to limits and change; xAI/Grok usage may incur charges.
-
-### Features
-
-- **In-app "How to use" guide**: opens automatically on first launch and can be reopened from the **Ajuda** (help) button (step-by-step setup, commands, schedule rules, what each button does, troubleshooting and privacy).
-- **Next-step hint** on the "Tutor" card that follows setup progress (Step 1 of 4 … "All set!"), plus shortcuts to open @BotFather and AI Studio and helper text under each field.
-- Questions adapted to the learner's level (A1–C2).
-- **AI provider**: choose Gemini, Grok (xAI) or Groq Cloud; each provider keeps its own key and model.
-- **Voice answers**: send a voice message (up to 2 min). Gemini analyzes audio directly and can provide approximate pronunciation tips. Grok transcribes the audio through xAI's speech API and evaluates the transcript; it does not assess pronunciation.
-- Groq Cloud transcribes audio with Whisper Large V3 Turbo and evaluates the transcript; it does not assess pronunciation.
-- **Available models**: enter the key and tap **Buscar modelos disponíveis** (Fetch available models) to load models compatible with the selected provider. A listed model may still be temporarily unavailable or require credits.
-- Configurable interval between questions (minimum 15 min, default 60 min).
-- Configurable active hours (default 8:00–22:00; windows crossing midnight are supported; start = end means "always active").
-- No new question while you are chatting (the interval counts from the last activity).
-- Automatic Chat ID detection (**Detectar** button).
-- **Testar conexão** (test connection) button: validates the bot token and Gemini key and sends a test message.
-- **Enviar pergunta agora** (send question now) button.
-- Restarts automatically after device reboot or app update.
-- Telegram chat commands:
-
-| Command | Action |
-|---------|--------|
-| `/start`, `/id` | Replies with that chat's Chat ID |
-| `/next` | Sends a new question |
-| `/help` | Shows help |
-| any text | Evaluated as the answer to the pending question |
-| voice message / audio | Gemini: correction + approximate pronunciation tips; Grok: transcription and text correction |
-
-### Setup (end user)
-
-1. In Telegram, open **@BotFather**, send `/newbot` and copy the bot **token**.
-2. Open the chat with your bot and send `/start`.
-3. In the app, paste the token and tap **Detectar** to fill in the Chat ID.
-4. In **Inteligência artificial**, choose Gemini, Grok (xAI) or Groq Cloud, create a key at <https://aistudio.google.com/apikey>, <https://console.x.ai/team/default/api-keys> or <https://console.groq.com/keys>, paste it and tap **Buscar modelos disponíveis**. Groq Cloud's free quota is limited; xAI's API may be paid.
-5. Choose level, interval and active hours → **Salvar** (save) → **Testar conexão** (test).
-6. Turn the tutor switch on. Grant the notification permission and, ideally, disable battery optimization for the app (button at the bottom of the screen).
-
-> **Why does each user need their own bot?** The Telegram Bot API allows only one `getUpdates` consumer per bot. Multiple devices polling the same bot get **409 Conflict** errors and messages are lost. A shared bot would require a server with a webhook.
-
-### Architecture
-
-```
-UI (Compose) ──Intent──▶ SettingsViewModel (MVI) ──▶ TutorController
-     ▲                         │                          │
-     └──── State / Effect ─────┘                          ▼
-                                     TutorService (Foreground) / QuestionWorker (WorkManager)
-                                                          │
-                                                     TutorEngine
-                                              ┌───────────┼───────────┐
-                                         TelegramApi   GeminiApi / GrokApi   Repositories (DataStore)
-```
-
-**Layers and packages** (`app/src/main/java/com/example/myenglish/`):
-
-| Package | Responsibility |
-|---------|----------------|
-| `ui/mvi` | Base `MviViewModel`: `state` (StateFlow), `effects` (Channel → Flow), `setState`, `sendEffect` |
-| `ui/settings` | MVI contract (`SettingsState`, `SettingsIntent`, `SettingsEffect`), pure reducer, ViewModel and Compose screen |
-| `ui/guide` | `GuideScreen` (usage guide), shown through `SettingsState.showGuide` |
-| `domain` | `TutorEngine` (core logic), `TutorPrompts` (prompts and Gemini JSON parsing), `TutorSchedule` (time rules), `TutorController` interface |
-| `data/telegram` | Bot API client: `getMe`, `deleteWebhook`, `getUpdates`, `sendMessage` (splits texts > 4000 chars) |
-| `data/gemini`, `data/grok`, `data/groqcloud` | Gemini, xAI Grok and Groq Cloud clients (`chat/completions`, `models`, speech transcription) |
-| `data/settings`, `data/state` | DataStore persistence: user settings and tutor state (Telegram offset, pending question, recent history, last error) |
-| `service` | `TutorService` (Foreground Service) and `BootReceiver` |
-| `worker` | `QuestionWorker` + `TutorScheduler` (periodic WorkManager) |
-| `di` | `AppContainer` (manual DI) and `DefaultTutorController` |
-
-**MVI flow:**
-- The screen emits `SettingsIntent`s (field edit, save, toggle, detect, test…).
-- Form edits go through a **pure reducer** (`SettingsReducer`) with no side effects.
-- Async actions run in the ViewModel with a busy indicator; results become a new `SettingsState` or a `SettingsEffect` (snackbar, permission request, open battery settings).
-
-**Background execution (reliability):**
-- **Foreground Service** (type `specialUse`, persistent notification): long-polling loop (`getUpdates` with a 25 s timeout) + scheduled-question check. Near real-time replies. On errors it backs off exponentially from 5 s up to 5 min.
-- **WorkManager** (periodic, ≥ 15 min, requires network): safety net if the system kills the service — tries to restart it, processes pending replies and sends the scheduled question. Doze-friendly.
-- **BootReceiver**: reschedules everything after `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED`.
-- `TutorEngine` uses two `Mutex`es: one ensures a single `getUpdates` at a time; the other serializes question sending and answer evaluation.
-- The Telegram offset always advances, even if evaluation fails (the user gets a ⚠️ warning), avoiding reprocessing loops.
-- Messages from other chats are ignored (except `/start` and `/id`).
-
-### Stack
-
-- Kotlin 2.2, AGP 9.5 (built-in Kotlin), Gradle 9.6, JDK 17
-- minSdk 31 (Android 12), target/compileSdk 37
-- Jetpack Compose + Material 3, Lifecycle ViewModel
-- WorkManager, DataStore Preferences
-- OkHttp + org.json, Kotlin Coroutines
-
-### Build and tests
-
-```bash
-./gradlew assembleDebug          # build debug APK
-./gradlew installDebug           # install on connected device/emulator
-./gradlew testDebugUnitTest      # unit tests
-./gradlew lintDebug              # lint
-```
-
-Unit tests (`app/src/test`): time rules, prompt/parsing, Telegram/Gemini/Grok parsers and `SettingsViewModel` (with a fake controller).
-
-### Limitations and notes
-
-- Keys (bot token and Gemini/xAI keys) are stored **unencrypted** in DataStore; app backup is disabled (`allowBackup=false`).
-- The real end-to-end Telegram/Gemini flow was not tested in the development environment (network blocked `api.telegram.org`); UI, service, WorkManager and permissions were verified on an emulator.
-- On **Google Play**, the `specialUse` service type and the direct battery-optimization exemption request require justification/review. There is no such restriction for APK sideloading.
-- UI texts are hardcoded in Portuguese (no full i18n `strings.xml`).
-- Availability and limits depend on the provider. Groq Cloud's free quota may change or be reached; xAI Grok and speech transcription may incur charges. Check limits and pricing before use.
-- Audio: 2-minute limit (and < 20 MB, Telegram's `getFile` limit); uses more quota than text; pronunciation feedback is an AI estimate, not a precise phonetic assessment.
