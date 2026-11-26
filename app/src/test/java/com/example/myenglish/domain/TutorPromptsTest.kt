@@ -1,0 +1,64 @@
+package com.example.myenglish.domain
+
+import com.example.myenglish.data.settings.EnglishLevel
+import com.example.myenglish.data.telegram.TelegramAudio
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TutorPromptsTest {
+
+    @Test fun `parses evaluation json, even inside code fences`() {
+        val raw = """```json
+            {"corrected":"I went to the beach.","feedback":"Use 'went'.","score":7,"next_question":"Do you like swimming?"}
+            ```"""
+        val evaluation = TutorPrompts.parseEvaluation(raw)
+        assertEquals("I went to the beach.", evaluation.corrected)
+        assertEquals(7, evaluation.score)
+        assertEquals("Do you like swimming?", evaluation.nextQuestion)
+    }
+
+    @Test fun `falls back to raw text when not json`() {
+        val evaluation = TutorPrompts.parseEvaluation("Great answer!")
+        assertEquals("Great answer!", evaluation.feedback)
+        assertNull(evaluation.nextQuestion)
+    }
+
+    @Test fun `clamps score and formats message`() {
+        val text = TutorPrompts.formatEvaluation(TutorPrompts.parseEvaluation("""{"corrected":"Hi","feedback":"Ok","score":15}"""))
+        assertTrue(text.startsWith("📊 Nota: 10/10"))
+        assertTrue(text.contains("Hi"))
+    }
+
+    @Test fun `parses and formats voice evaluation with transcript and pronunciation`() {
+        val evaluation = TutorPrompts.parseEvaluation(
+            """{"transcript":"I go to beach yesterday","corrected":"I went to the beach yesterday.","feedback":"Use o passado.","pronunciation":"Bom ritmo; cuidado com 'yesterday'.","score":6,"next_question":"What did you do there?"}"""
+        )
+        assertEquals("I go to beach yesterday", evaluation.transcript)
+        assertEquals("Bom ritmo; cuidado com 'yesterday'.", evaluation.pronunciation)
+        val text = TutorPrompts.formatEvaluation(evaluation)
+        assertTrue(text.startsWith("🎙️ Você disse:\nI go to beach yesterday"))
+        assertTrue(text.endsWith("🗣️ Pronúncia:\nBom ritmo; cuidado com 'yesterday'."))
+    }
+
+    @Test fun `text evaluation has no voice sections`() {
+        val text = TutorPrompts.formatEvaluation(TutorPrompts.parseEvaluation("""{"corrected":"Hi","feedback":"Ok","score":8}"""))
+        assertTrue(!text.contains("🎙️") && !text.contains("🗣️"))
+    }
+
+    @Test fun `voice prompt asks for transcript and pronunciation`() {
+        val prompt = TutorPrompts.voiceEvaluationPrompt(EnglishLevel.B1, "What did you do?", emptyList())
+        assertTrue(prompt.contains("\"transcript\""))
+        assertTrue(prompt.contains("\"pronunciation\""))
+        assertTrue(prompt.contains("What did you do?"))
+    }
+
+    @Test fun `audio limits`() {
+        fun audio(seconds: Int, size: Long?) = TelegramAudio("f", seconds, "audio/ogg", size)
+        assertNull(TutorEngine.audioLimitMessage(audio(120, 500_000)))
+        assertNull(TutorEngine.audioLimitMessage(audio(30, null)))
+        assertTrue(TutorEngine.audioLimitMessage(audio(121, 500_000))!!.contains("121s"))
+        assertTrue(TutorEngine.audioLimitMessage(audio(60, 25L * 1024 * 1024)) != null)
+    }
+}

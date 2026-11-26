@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">MyEnglish</string>
+    <string name="notification_channel_name">Tutor em execução</string>
+    <string name="notification_channel_description">Mantém o tutor de inglês ativo para receber suas respostas no Telegram</string>
+    <string name="notification_title">Tutor de inglês ativo</string>
+    <string name="notification_text">Aguardando suas respostas no Telegram</string>
+</resources>
