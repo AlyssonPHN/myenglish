@@ -206,6 +206,41 @@ class TutorEngine(
             AiProvider.GROQ_CLOUD -> groqCloud.generate(settings.activeApiKey, settings.activeModel, prompt, jsonOutput)
         }
 
+    suspend fun generateVoiceForTutor(
+        settings: Settings,
+        prompt: String,
+        transcribedPrompt: (String) -> String,
+        media: InlineMedia,
+    ): String = when (settings.aiProvider) {
+        AiProvider.GEMINI -> gemini.generate(
+            settings.activeApiKey,
+            settings.activeModel,
+            prompt,
+            jsonOutput = true,
+            media = media,
+            temperature = 0.3,
+        )
+        AiProvider.GROK -> {
+            val transcript = grok.transcribe(settings.activeApiKey, media.bytes, media.mimeType)
+            grok.generate(
+                settings.activeApiKey,
+                settings.activeModel,
+                transcribedPrompt(transcript),
+                jsonOutput = true,
+                temperature = 0.3,
+            )
+        }
+        AiProvider.GROQ_CLOUD -> {
+            val transcript = groqCloud.transcribe(settings.activeApiKey, media.bytes, media.mimeType)
+            groqCloud.generate(
+                settings.activeApiKey,
+                settings.activeModel,
+                transcribedPrompt(transcript),
+                jsonOutput = true,
+            )
+        }
+    }
+
     private suspend fun deliverEvaluation(settings: Settings, raw: String) {
         val evaluation = TutorPrompts.parseEvaluation(raw)
         telegram.sendMessage(settings.botToken, settings.chatId, TutorPrompts.formatEvaluation(evaluation))

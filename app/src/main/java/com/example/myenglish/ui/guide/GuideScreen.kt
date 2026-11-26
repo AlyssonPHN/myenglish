@@ -73,8 +73,9 @@ fun GuideScreen(firstLaunch: Boolean, onClose: () -> Unit) {
 
             GuideSection("💬 Conversar no app") {
                 Paragraph("No menu de opções no canto superior do chat, abra Configurações. Escolha o provedor de IA, informe a API key e o modelo e toque em Salvar. Volte ao chat para conversar.")
-                Bullet("Escreva em inglês ou toque em Nova pergunta. O tutor mostra a correção e a próxima pergunta.")
-                Bullet("O histórico do app fica neste aparelho e é independente do Telegram. O chat do app aceita texto; áudios continuam disponíveis no Telegram.")
+                Bullet("Escreva em inglês, grave uma mensagem de voz de até 2 minutos pelo microfone ou toque em Nova pergunta.")
+                Bullet("O tutor mostra a correção e a próxima pergunta. Áudios são enviados ao provedor de IA e não ficam salvos no histórico local.")
+                Bullet("O histórico do app fica neste aparelho e é independente do Telegram. A gravação pede permissão de microfone quando necessária.")
                 Bullet("Perguntas automáticas e o serviço em segundo plano são exclusivos do Telegram.")
             }
 

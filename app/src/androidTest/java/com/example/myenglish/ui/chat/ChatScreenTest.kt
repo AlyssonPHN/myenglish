@@ -54,6 +54,7 @@ class ChatScreenTest {
         }
 
         compose.onNodeWithText("Hello!").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Gravar áudio").assertIsDisplayed()
         compose.onNodeWithText("Enviar").performClick()
         assertEquals(ChatIntent.Send, intent)
         compose.onNodeWithText("Nova pergunta").performClick()

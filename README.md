@@ -9,7 +9,7 @@
 
 **MyEnglish** is a native Android app (Kotlin + Jetpack Compose, **MVI** architecture) that acts as a personal English tutor, with a choice of **Gemini (Google)**, **Grok (xAI)** or **Groq Cloud**:
 
-**In-app chat:** opens as the main screen. Use the gear menu to open **Configurações**, configure and save the AI key and model, then return to the chat. Write in English or tap **Nova pergunta** to get a question; the tutor shows corrections and the next question. The history is stored unencrypted on the device (up to 100 messages), separately from Telegram. In-app chat is text-only and does not require Telegram or the background tutor; messages are sent to the selected AI provider.
+**In-app chat:** opens as the main screen. Use the gear menu to open **Configurações**, configure and save the AI key and model, then return to the chat. Write in English, record a voice message (up to 2 minutes), or tap **Nova pergunta** to get a question; the tutor shows corrections and the next question. The history is stored unencrypted on the device (up to 100 messages), separately from Telegram. Audio is sent to the selected AI provider and is not stored in the local chat history.
 
 **Optional Telegram:** configure a bot and Chat ID to use the existing flow, including scheduled questions and audio:
 
@@ -24,6 +24,7 @@ Each user configures an API key for the selected AI provider. Telegram credentia
 - **In-app "How to use" guide**: opens automatically on first launch and can be reopened from **Ajuda** in the gear menu or settings (step-by-step setup, commands, schedule rules, what each button does, troubleshooting and privacy).
 - **Next-step hint** on the Telegram tutor card, plus links to the providers' key pages and helper text under the fields.
 - **In-app text chat** on the main screen, with a special entrance animation for tutor feedback and highlighted question cards. After feedback, a progress indicator is shown for three seconds before the already-generated next question appears; the chat scrolls to each new item. Its local history and pending question are independent of Telegram.
+- **In-app voice messages**: record and send audio directly from the chat; microphone access is requested when needed, and recordings are limited to two minutes.
 - Questions adapted to the learner's level (A1–C2).
 - **AI provider**: choose Gemini, Grok (xAI) or Groq Cloud; each provider keeps its own key and model.
 - **Voice answers**: send a voice message (up to 2 min). Gemini analyzes audio directly and can provide approximate pronunciation tips. Grok transcribes the audio through xAI's speech API and evaluates the transcript; it does not assess pronunciation.
@@ -50,10 +51,10 @@ Each user configures an API key for the selected AI provider. Telegram credentia
 
 1. Open **Configurações** from the gear menu in the chat. In **Inteligência artificial**, choose Gemini, Grok (xAI) or Groq Cloud and create an API key at <https://aistudio.google.com/apikey>, <https://console.x.ai/team/default/api-keys> or <https://console.groq.com/keys>.
 2. Paste the key, optionally tap **Buscar modelos de...** to select a model, choose your English level and tap **Salvar**. **Testar conexão** checks the selected AI provider.
-3. Tap **Voltar** to return to the chat. Write an English message and tap **Enviar**, or tap **Nova pergunta** to start with a question. The tutor displays feedback and, when provided by the AI, the next question.
+3. Tap **Voltar** to return to the chat. Write an English message and tap **Enviar**, record audio with the microphone button, or tap **Nova pergunta** to start with a question. The tutor displays feedback and, when provided by the AI, the next question.
 4. The chat keeps its own pending question and up to 100 messages on the device; it is separate from Telegram and is not synchronized with it. If sending fails, the draft remains available for retry.
 
-The in-app chat requires an internet connection and the saved AI key and model. It accepts text only; it does not schedule questions or require Telegram, a bot, or the background service.
+The in-app chat requires an internet connection and the saved AI key and model. Recording requires microphone permission; audio is sent to the selected AI provider and is not retained in local history. The chat does not schedule questions or require Telegram, a bot, or the background service.
 
 #### Telegram (optional)
 
@@ -96,7 +97,7 @@ Telegram service / worker ──▶ TutorEngine ──▶ Telegram API + AI APIs
 - The screen emits `SettingsIntent`s (field edit, save, toggle, detect, test…).
 - Form edits go through a **pure reducer** (`SettingsReducer`) with no side effects.
 - Async actions run in the ViewModel with a busy indicator; results become a new `SettingsState` or a `SettingsEffect` (snackbar, permission request, open battery settings).
-- The chat screen emits `ChatIntent`s for editing, sending and requesting a question. `ChatViewModel` exposes `ChatState`, observes the stored history and shows busy or error states; successful messages, feedback and pending question are saved together.
+- The chat screen emits `ChatIntent`s for editing, sending text or voice, and requesting a question. `ChatViewModel` exposes `ChatState`, observes the stored history and shows busy or error states; successful messages, feedback and pending question are saved together.
 
 **Telegram background execution (reliability):**
 - **Foreground Service** (type `specialUse`, persistent notification): long-polling loop (`getUpdates` with a 25 s timeout) + scheduled-question check. Near real-time replies. On errors it backs off exponentially from 5 s up to 5 min.
@@ -142,7 +143,7 @@ Unit tests (`app/src/test`): time rules, prompts/parsing, provider parsers, sett
 
 **MyEnglish** é um app Android nativo (Kotlin + Jetpack Compose, arquitetura **MVI**) que funciona como um tutor de inglês pessoal, com opção de IA **Gemini (Google)**, **Grok (xAI)** ou **Groq Cloud**:
 
-**Chat no próprio app:** é a tela principal. Use o menu da engrenagem para abrir **Configurações**, configurar e salvar a chave e o modelo de IA e voltar ao chat. Escreva em inglês ou peça uma **Nova pergunta**; o tutor mostra a correção e a próxima pergunta. O histórico é guardado sem criptografia neste aparelho (até 100 mensagens), separado do Telegram. O chat interno é somente por texto e não requer Telegram nem tutor em segundo plano; as mensagens são enviadas ao provedor de IA escolhido.
+**Chat no próprio app:** é a tela principal. Use o menu da engrenagem para abrir **Configurações**, configurar e salvar a chave e o modelo de IA e voltar ao chat. Escreva em inglês, grave uma mensagem de voz (até 2 minutos) ou peça uma **Nova pergunta**; o tutor mostra a correção e a próxima pergunta. O histórico é guardado sem criptografia neste aparelho (até 100 mensagens), separado do Telegram. O áudio é enviado ao provedor de IA escolhido e não é guardado no histórico local.
 
 **Telegram opcional:** configure o bot e o Chat ID para usar o fluxo existente, inclusive perguntas agendadas e áudio:
 
@@ -157,6 +158,7 @@ Cada usuário configura a chave do provedor de IA escolhido. As credenciais do T
 - **Guia "Como usar"** dentro do app: abre automaticamente no primeiro acesso e pode ser reaberto em **Ajuda** no menu da engrenagem ou nas configurações (passo a passo, comandos, regras de horário, função de cada botão, problemas comuns e privacidade).
 - **Dica de próximo passo** no cartão do tutor do Telegram, links para criar as chaves dos provedores e textos de ajuda nos campos.
 - **Chat por texto na tela principal**, com animação especial para o feedback do tutor e cartões de pergunta destacados. Após o feedback, um indicador aparece por três segundos antes de mostrar a próxima pergunta já gerada; o chat rola automaticamente para cada novo conteúdo. O histórico local e a pergunta pendente são independentes do Telegram.
+- **Mensagens de voz no app**: grave e envie áudio diretamente no chat; o acesso ao microfone é solicitado quando necessário, e as gravações têm limite de dois minutos.
 - Perguntas adaptadas ao nível (A1–C2).
 - **Provedor de IA**: escolha Gemini, Grok (xAI) ou Groq Cloud; cada um mantém sua própria chave e modelo.
 - **Respostas por áudio**: mande uma mensagem de voz (até 2 min). Com Gemini, o áudio é analisado diretamente e pode receber dicas aproximadas de pronúncia. Com Grok, o áudio é transcrito pela API de voz da xAI e a transcrição é corrigida; pronúncia não é avaliada.
@@ -183,10 +185,10 @@ Cada usuário configura a chave do provedor de IA escolhido. As credenciais do T
 
 1. Abra **Configurações** pelo menu da engrenagem no chat. Em **Inteligência artificial**, escolha Gemini, Grok (xAI) ou Groq Cloud e crie uma API key em <https://aistudio.google.com/apikey>, <https://console.x.ai/team/default/api-keys> ou <https://console.groq.com/keys>.
 2. Cole a chave, se quiser toque em **Buscar modelos de...** para escolher um modelo, escolha o nível de inglês e toque em **Salvar**. **Testar conexão** verifica o provedor de IA selecionado.
-3. Toque em **Voltar** para retornar ao chat. Escreva uma mensagem em inglês e toque em **Enviar**, ou toque em **Nova pergunta** para começar com uma pergunta. O tutor mostra a correção e, quando a IA fornecer, a próxima pergunta.
+3. Toque em **Voltar** para retornar ao chat. Escreva uma mensagem em inglês e toque em **Enviar**, grave áudio pelo botão do microfone ou toque em **Nova pergunta** para começar com uma pergunta. O tutor mostra a correção e, quando a IA fornecer, a próxima pergunta.
 4. O chat mantém sua própria pergunta pendente e até 100 mensagens no aparelho; ele é separado do Telegram e não é sincronizado com ele. Se o envio falhar, o texto permanece disponível para tentar novamente.
 
-O chat no app precisa de internet e da chave e do modelo de IA salvos. Ele aceita somente texto; não agenda perguntas e não exige Telegram, bot ou serviço em segundo plano.
+O chat no app precisa de internet e da chave e do modelo de IA salvos. A gravação exige permissão de microfone; o áudio é enviado ao provedor de IA selecionado e não é mantido no histórico local. O chat não agenda perguntas e não exige Telegram, bot ou serviço em segundo plano.
 
 #### Telegram (opcional)
 

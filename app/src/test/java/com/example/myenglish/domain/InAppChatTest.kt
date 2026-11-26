@@ -62,4 +62,35 @@ class InAppChatTest {
         assertEquals("How are you?", repository.current().pendingQuestion)
         assertEquals(1, repository.current().messages.size)
     }
+
+    @Test fun `voice answer is evaluated and transcript is saved in chat`() = runTest {
+        val settings = SettingsRepository(MemoryStore())
+        settings.save(Settings(geminiApiKey = "key"))
+        val repository = ChatRepository(MemoryStore())
+        var evaluatedPrompt = ""
+        val chat = DefaultInAppChat(
+            repository = repository,
+            settings = settings,
+            generateVoice = { _, prompt, transcribedPrompt, media ->
+                evaluatedPrompt = prompt
+                assertEquals("audio/ogg", media.mimeType)
+                assertEquals(byteArrayOf(1, 2, 3).toList(), media.bytes.toList())
+                assertTrue(transcribedPrompt("I goed to work").contains("I goed to work"))
+                """{"transcript":"I goed to work","corrected":"I went to work","feedback":"Use went.","pronunciation":"Practice went.","score":6,"next_question":"What happened?"}"""
+            },
+            generate = { _, _, json ->
+                if (json) error("Text generation should not be used for voice answers.") else "How are you?"
+            },
+        )
+
+        chat.askQuestion()
+        chat.sendVoiceAnswer(byteArrayOf(1, 2, 3), "audio/ogg")
+
+        val history = repository.current()
+        assertTrue(evaluatedPrompt.contains("Question asked"))
+        assertEquals("🎙️ Mensagem de voz", history.messages[1].text)
+        assertTrue(history.messages[2].text.contains("I goed to work"))
+        assertEquals("❓ What happened?", history.messages.last().text)
+        assertEquals("What happened?", history.pendingQuestion)
+    }
 }

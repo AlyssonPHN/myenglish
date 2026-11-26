@@ -1,5 +1,8 @@
 package com.example.myenglish.ui.chat
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -37,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -51,6 +56,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.myenglish.data.chat.ChatMessage
 import com.example.myenglish.data.chat.ChatRole
@@ -73,6 +80,11 @@ fun ChatScreen(
     onOpenGuide: () -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+    val audioRecorder = remember(context) { ChatAudioRecorder(context) }
+    var recording by remember { mutableStateOf(false) }
+    var recordingSeconds by remember { mutableStateOf(0) }
+    var recordingError by remember { mutableStateOf<String?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     val animatedFeedbackKeys = remember { mutableSetOf<String>() }
     var previousKeys by remember { mutableStateOf(emptySet<String>()) }
@@ -82,6 +94,45 @@ fun ChatScreen(
             val occurrence = occurrences.getOrDefault(message, 0)
             occurrences[message] = occurrence + 1
             "${message.role.name}:$occurrence:${message.text}"
+        }
+    }
+    fun startRecording() {
+        try {
+            audioRecorder.start()
+            recording = true
+            recordingError = null
+        } catch (e: Exception) {
+            recordingError = "Não foi possível iniciar a gravação: ${e.message ?: "erro desconhecido"}"
+        }
+    }
+    fun sendRecording() {
+        try {
+            val bytes = audioRecorder.stop()
+            recording = false
+            if (bytes.isNotEmpty()) onIntent(ChatIntent.SendAudio(bytes, "audio/ogg"))
+            else recordingError = "O áudio ficou vazio. Tente gravar novamente."
+        } catch (e: Exception) {
+            recording = false
+            recordingError = "Não foi possível finalizar a gravação: ${e.message ?: "tente gravar por mais tempo"}"
+        }
+    }
+    val microphonePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) startRecording() else recordingError = "Permita o acesso ao microfone para gravar áudio."
+    }
+    DisposableEffect(audioRecorder) {
+        onDispose { audioRecorder.cancel() }
+    }
+    LaunchedEffect(recording) {
+        if (recording) {
+            for (second in 1..MAX_RECORDING_SECONDS) {
+                delay(1_000)
+                recordingSeconds = second
+            }
+            sendRecording()
+        } else {
+            recordingSeconds = 0
         }
     }
     LaunchedEffect(state.messages) {
@@ -148,7 +199,7 @@ fun ChatScreen(
                         ) {
                             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Let's practice!", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                                Text("Escreva em inglês ou peça uma nova pergunta para começar.")
+                                Text("Escreva em inglês, grave um áudio ou peça uma nova pergunta para começar.")
                                 Text(
                                     "Antes, configure e salve sua chave de IA no menu de opções.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -172,6 +223,16 @@ fun ChatScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    recordingError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (recording) {
+                        Text(
+                            "Gravando áudio ($recordingSeconds/$MAX_RECORDING_SECONDS s). Toque no microfone para enviar.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     if (state.generatingNextQuestion) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -205,7 +266,7 @@ fun ChatScreen(
                         value = state.draft,
                         onValueChange = { onIntent(ChatIntent.EditDraft(it)) },
                         label = { Text("Sua mensagem em inglês") },
-                        enabled = !state.busy,
+                        enabled = !state.busy && !recording,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
                         maxLines = 5,
@@ -213,12 +274,32 @@ fun ChatScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = { onIntent(ChatIntent.NewQuestion) },
-                            enabled = !state.busy,
+                            enabled = !state.busy && !recording,
                             modifier = Modifier.weight(1f),
                         ) { Text("Nova pergunta") }
+                        IconButton(
+                            onClick = {
+                                recordingError = null
+                                if (recording) {
+                                    sendRecording()
+                                } else if (ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.RECORD_AUDIO,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    startRecording()
+                                } else {
+                                    microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            enabled = !state.busy,
+                            modifier = Modifier.semantics {
+                                contentDescription = if (recording) "Parar e enviar áudio" else "Gravar áudio"
+                            },
+                        ) { Text(if (recording) "■" else "🎙️") }
                         Button(
                             onClick = { onIntent(ChatIntent.Send) },
-                            enabled = !state.busy && state.draft.isNotBlank(),
+                            enabled = !state.busy && !recording && state.draft.isNotBlank(),
                             modifier = Modifier.weight(1f),
                         ) { Text("Enviar") }
                     }
@@ -231,6 +312,8 @@ fun ChatScreen(
 private fun ChatMessage.isQuestion() = role == ChatRole.TUTOR && text.startsWith("❓ ")
 
 private fun ChatMessage.isFeedback() = role == ChatRole.TUTOR && !isQuestion()
+
+private const val MAX_RECORDING_SECONDS = 120
 
 @Composable
 private fun AnimatedFeedback(message: ChatMessage, key: String, animatedKeys: MutableSet<String>, modifier: Modifier) {

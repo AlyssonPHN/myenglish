@@ -23,6 +23,7 @@ data class ChatState(
 
 sealed interface ChatIntent {
     data class EditDraft(val text: String) : ChatIntent
+    data class SendAudio(val bytes: ByteArray, val mimeType: String) : ChatIntent
     data object Send : ChatIntent
     data object NewQuestion : ChatIntent
 }
@@ -49,16 +50,19 @@ class ChatViewModel(private val chat: InAppChat) : MviViewModel<ChatState, ChatI
             is ChatIntent.EditDraft -> setState { copy(draft = intent.text, error = null) }
             ChatIntent.Send -> {
                 val answer = currentState.draft.trim()
-                if (answer.isNotEmpty()) sendAnswer(answer)
+                if (answer.isNotEmpty()) sendAnswer(answer) { chat.sendAnswer(answer) }
+            }
+            is ChatIntent.SendAudio -> sendAnswer(VOICE_MESSAGE) {
+                chat.sendVoiceAnswer(intent.bytes, intent.mimeType)
             }
             ChatIntent.NewQuestion -> execute { chat.askQuestion() }
         }
     }
 
-    private fun sendAnswer(answer: String) = execute {
+    private fun sendAnswer(answer: String, submit: suspend () -> Unit) = execute {
         presentingAnswer = true
         try {
-            chat.sendAnswer(answer)
+            submit()
             val messages = chat.history.first().messages
             val last = messages.lastOrNull()
             val hasNextQuestion = messages.size >= 3 &&
@@ -102,6 +106,7 @@ class ChatViewModel(private val chat: InAppChat) : MviViewModel<ChatState, ChatI
 
     companion object {
         private const val NEXT_QUESTION_DELAY_MILLIS = 3_000L
+        private const val VOICE_MESSAGE = "🎙️ Mensagem de voz"
 
         fun factory(chat: InAppChat): ViewModelProvider.Factory = viewModelFactory {
             initializer { ChatViewModel(chat) }

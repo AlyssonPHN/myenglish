@@ -28,6 +28,7 @@ class ChatViewModelTest {
         override val history = MutableStateFlow(ChatHistory())
         var fail = false
         var nextQuestion: String? = null
+        var receivedAudio: ByteArray? = null
         override suspend fun askQuestion() {
             history.value = ChatHistory(listOf(ChatMessage(ChatRole.TUTOR, "How are you?")), "How are you?")
         }
@@ -39,6 +40,17 @@ class ChatViewModelTest {
                 reply += ChatMessage(ChatRole.TUTOR, "❓ $it")
             }
             history.value = history.value.copy(messages = history.value.messages + reply)
+        }
+        override suspend fun sendVoiceAnswer(bytes: ByteArray, mimeType: String) {
+            check(!fail) { "Sem conexão" }
+            assertEquals("audio/ogg", mimeType)
+            receivedAudio = bytes
+            history.value = history.value.copy(
+                messages = history.value.messages + listOf(
+                    ChatMessage(ChatRole.USER, "🎙️ Mensagem de voz"),
+                    ChatMessage(ChatRole.TUTOR, "Feedback de voz"),
+                ),
+            )
         }
     }
 
@@ -63,6 +75,18 @@ class ChatViewModelTest {
         assertEquals("hello", vm.state.value.draft)
         assertTrue(vm.state.value.error!!.contains("Sem conexão"))
         assertTrue(vm.state.value.messages.isEmpty())
+    }
+
+    @Test fun `audio intent sends recording and updates conversation`() = runTest {
+        val chat = FakeChat()
+        val vm = ChatViewModel(chat)
+        val bytes = byteArrayOf(1, 2, 3)
+
+        vm.onIntent(ChatIntent.SendAudio(bytes, "audio/ogg"))
+
+        assertEquals(bytes.toList(), chat.receivedAudio!!.toList())
+        assertEquals(listOf("🎙️ Mensagem de voz", "Feedback de voz"), vm.state.value.messages.map { it.text })
+        assertFalse(vm.state.value.busy)
     }
 
     @Test fun `history serialization preserves text and roles`() {

@@ -35,7 +35,12 @@ class AppContainer(context: Context) {
     val grokApi = GrokApi(httpClient)
     val groqCloudApi = GroqCloudApi(httpClient)
     val engine = TutorEngine(settingsRepository, stateRepository, telegramApi, geminiApi, grokApi, groqCloudApi)
-    val inAppChat = DefaultInAppChat(ChatRepository(appContext.chatDataStore), settingsRepository, engine::generateForTutor)
+    val inAppChat = DefaultInAppChat(
+        repository = ChatRepository(appContext.chatDataStore),
+        settings = settingsRepository,
+        generateVoice = engine::generateVoiceForTutor,
+        generate = engine::generateForTutor,
+    )
 
     val tutorController = DefaultTutorController(
         context = appContext,
