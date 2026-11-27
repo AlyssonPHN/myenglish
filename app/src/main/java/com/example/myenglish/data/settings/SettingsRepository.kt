@@ -41,6 +41,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             it[GROK_MODEL] = settings.grokModel.trim()
             it[GROQ_CLOUD_KEY] = settings.groqCloudApiKey.trim()
             it[GROQ_CLOUD_MODEL] = settings.groqCloudModel.trim()
+            it[LOCAL_MODEL_PATH] = settings.localModelPath.trim()
             it[LEVEL] = settings.level.name
             it[INTERVAL] = settings.intervalMinutes
             it[ACTIVE_START] = settings.activeStartHour
@@ -64,6 +65,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         grokModel = this[GROK_MODEL] ?: Settings.DEFAULT_GROK_MODEL,
         groqCloudApiKey = this[GROQ_CLOUD_KEY].orEmpty(),
         groqCloudModel = this[GROQ_CLOUD_MODEL] ?: Settings.DEFAULT_GROQ_CLOUD_MODEL,
+        localModelPath = this[LOCAL_MODEL_PATH].orEmpty(),
         level = this[LEVEL]?.let { name -> EnglishLevel.entries.firstOrNull { it.name == name } } ?: EnglishLevel.B1,
         intervalMinutes = this[INTERVAL] ?: Settings.DEFAULT_INTERVAL_MINUTES,
         activeStartHour = this[ACTIVE_START] ?: 8,
@@ -81,6 +83,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val GROK_MODEL = stringPreferencesKey("grok_model")
         val GROQ_CLOUD_KEY = stringPreferencesKey("groq_cloud_key")
         val GROQ_CLOUD_MODEL = stringPreferencesKey("groq_cloud_model")
+        val LOCAL_MODEL_PATH = stringPreferencesKey("local_model_path")
         val LEVEL = stringPreferencesKey("level")
         val INTERVAL = intPreferencesKey("interval_minutes")
         val ACTIVE_START = intPreferencesKey("active_start_hour")

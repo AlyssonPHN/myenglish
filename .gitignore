@@ -8,6 +8,10 @@
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
 /.idea/vcs.xml
+/.idea/deploymentTargetSelector.xml
+/.idea/.name
+/.idea/appInsightsSettings.xml
+/.idea/codeStyles/
 .DS_Store
 /build
 /captures

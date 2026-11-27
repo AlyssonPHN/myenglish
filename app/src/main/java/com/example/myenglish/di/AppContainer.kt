@@ -7,6 +7,7 @@ import com.example.myenglish.data.gemini.GeminiApi
 import com.example.myenglish.data.chat.ChatRepository
 import com.example.myenglish.data.grok.GrokApi
 import com.example.myenglish.data.groqcloud.GroqCloudApi
+import com.example.myenglish.data.litert.LocalLiteRtModel
 import com.example.myenglish.data.settings.SettingsRepository
 import com.example.myenglish.data.state.TutorStateRepository
 import com.example.myenglish.data.telegram.TelegramApi
@@ -34,7 +35,16 @@ class AppContainer(context: Context) {
     val geminiApi = GeminiApi(httpClient)
     val grokApi = GrokApi(httpClient)
     val groqCloudApi = GroqCloudApi(httpClient)
-    val engine = TutorEngine(settingsRepository, stateRepository, telegramApi, geminiApi, grokApi, groqCloudApi)
+    val localLiteRtModel = LocalLiteRtModel(appContext)
+    val engine = TutorEngine(
+        settingsRepository,
+        stateRepository,
+        telegramApi,
+        geminiApi,
+        grokApi,
+        groqCloudApi,
+        localLiteRtModel = localLiteRtModel,
+    )
     val inAppChat = DefaultInAppChat(ChatRepository(appContext.chatDataStore), settingsRepository, engine::generateForTutor)
 
     val tutorController = DefaultTutorController(
@@ -46,6 +56,7 @@ class AppContainer(context: Context) {
         gemini = geminiApi,
         grok = grokApi,
         groqCloud = groqCloudApi,
+        localLiteRtModel = localLiteRtModel,
     )
 }
 

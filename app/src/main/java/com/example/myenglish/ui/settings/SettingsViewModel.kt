@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.myenglish.data.state.TutorState
+import com.example.myenglish.data.litert.LocalModelDownloadProgress
 import com.example.myenglish.domain.TutorController
 import com.example.myenglish.ui.mvi.MviViewModel
 import kotlinx.coroutines.CancellationException
@@ -50,6 +51,9 @@ class SettingsViewModel(
             is SettingsIntent.ToggleTutor -> toggle(intent.enabled)
             SettingsIntent.DetectChatId -> detectChatId()
             SettingsIntent.LoadModels -> loadModels()
+            SettingsIntent.PrepareLocalModelDownload -> setState { copy(showLocalModelConfirmation = true) }
+            SettingsIntent.ConfirmLocalModelDownload -> downloadLocalModel()
+            SettingsIntent.DismissLocalModelDownload -> setState { copy(showLocalModelConfirmation = false) }
             SettingsIntent.TestConnection -> runAction(BusyAction.Testing) {
                 val form = currentState.form
                 val errors = form.validate()
@@ -122,6 +126,24 @@ class SettingsViewModel(
             sendEffect(SettingsEffect.ShowMessage("A API não retornou modelos disponíveis para ${provider.label} com essa chave."))
         } else {
             sendEffect(SettingsEffect.ShowMessage("${models.size} modelos de ${provider.label} carregados"))
+        }
+    }
+
+    private fun downloadLocalModel() {
+        setState { copy(showLocalModelConfirmation = false) }
+        runAction(BusyAction.DownloadingLocalModel) {
+            try {
+                val path = controller.downloadLocalModel { progress ->
+                    setState { copy(localModelDownloadProgress = progress) }
+                }
+                setState {
+                    SettingsReducer.reduce(this, SettingsIntent.LocalModelPathChanged(path))
+                        .copy(availableModels = emptyList(), modelsProvider = null, modelsLoaded = false)
+                }
+                sendEffect(SettingsEffect.ShowMessage("Modelo baixado e verificado. Toque em Salvar para ativá-lo."))
+            } finally {
+                setState { copy(localModelDownloadProgress = null) }
+            }
         }
     }
 

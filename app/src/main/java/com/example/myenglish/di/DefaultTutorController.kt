@@ -2,8 +2,9 @@ package com.example.myenglish.di
 
 import android.content.Context
 import com.example.myenglish.data.gemini.GeminiApi
+import com.example.myenglish.data.litert.LocalModelDownloadProgress
+import com.example.myenglish.data.litert.LocalLiteRtModel
 import com.example.myenglish.data.grok.GrokApi
-import com.example.myenglish.data.grok.GrokModel
 import com.example.myenglish.data.groqcloud.GroqCloudApi
 import com.example.myenglish.data.settings.AiProvider
 import com.example.myenglish.data.settings.Settings
@@ -17,6 +18,7 @@ import com.example.myenglish.service.TutorService
 import com.example.myenglish.worker.TutorScheduler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import java.io.File
 
 class DefaultTutorController(
     private val context: Context,
@@ -27,6 +29,7 @@ class DefaultTutorController(
     private val gemini: GeminiApi,
     private val grok: GrokApi,
     private val groqCloud: GroqCloudApi,
+    private val localLiteRtModel: LocalLiteRtModel,
 ) : TutorController {
 
     override val settings: Flow<Settings> = settingsRepository.settings
@@ -37,6 +40,11 @@ class DefaultTutorController(
     override suspend fun markGuideSeen() = settingsRepository.markGuideSeen()
 
     override suspend fun save(settings: Settings) {
+        if (settings.aiProvider == AiProvider.LITERT_LOCAL) {
+            check(File(settings.localModelPath).isFile) {
+                "O arquivo do modelo local não foi encontrado. Importe novamente o modelo .litertlm."
+            }
+        }
         val previous = settingsRepository.current()
         settingsRepository.save(settings)
         if (previous.botToken.trim() != settings.botToken.trim()) stateRepository.resetForNewBot()
@@ -63,17 +71,18 @@ class DefaultTutorController(
         AiProvider.GEMINI -> gemini.listModels(apiKey).map { it.name }
         AiProvider.GROK -> grok.listModels(apiKey).map { it.id }
         AiProvider.GROQ_CLOUD -> groqCloud.listModels(apiKey).map { it.id }
+        AiProvider.LITERT_LOCAL -> emptyList()
     }
+
+    override suspend fun downloadLocalModel(
+        onProgress: suspend (LocalModelDownloadProgress) -> Unit,
+    ): String = localLiteRtModel.download(onProgress)
 
     override suspend fun testConnection(settings: Settings): String {
         val botName = if (settings.botToken.isNotBlank() && settings.chatId.isNotBlank()) {
             telegram.getMe(settings.botToken)
         } else null
-        when (settings.aiProvider) {
-            AiProvider.GEMINI -> gemini.generate(settings.activeApiKey, settings.activeModel, "Reply with the single word: OK")
-            AiProvider.GROK -> grok.generate(settings.activeApiKey, settings.activeModel, "Reply with the single word: OK")
-            AiProvider.GROQ_CLOUD -> groqCloud.generate(settings.activeApiKey, settings.activeModel, "Reply with the single word: OK")
-        }
+        engine.generateForTutor(settings, "Reply with the single word: OK")
         if (botName != null) {
             telegram.sendMessage(settings.botToken, settings.chatId, "✅ MyEnglish conectado! Envie /help para ver os comandos.")
         }

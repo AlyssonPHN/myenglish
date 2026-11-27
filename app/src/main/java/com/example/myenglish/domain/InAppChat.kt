@@ -51,6 +51,8 @@ class DefaultInAppChat(
     }
 
     private suspend fun configuredSettings(): Settings = settings.current().also {
-        check(it.isAiConfigured) { "Configure e salve a API key e o modelo de IA antes de conversar." }
+        check(it.isAiConfigured) {
+            "Configure e salve uma API key e modelo ou importe um modelo LiteRT-LM antes de conversar."
+        }
     }
 }

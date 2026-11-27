@@ -66,13 +66,13 @@ fun GuideScreen(firstLaunch: Boolean, onClose: () -> Unit) {
                         "uma explicação em português, uma nota de 0 a 10 e a próxima pergunta."
                 )
                 Paragraph(
-                    "Você pode escolher Gemini (Google), Grok (xAI) ou Groq Cloud. Cada provedor usa sua própria API key " +
-                        "e limites de uso; Grok pode ser pago e Groq Cloud aplica cotas gratuitas conforme a conta."
+                    "Você pode escolher Gemini (Google), Grok (xAI), Groq Cloud ou LiteRT-LM local. Os provedores em nuvem " +
+                        "usam API key e têm limites de uso; LiteRT-LM baixa Qwen3 0.6B pelo app e processa os prompts localmente."
                 )
             }
 
             GuideSection("💬 Conversar no app") {
-                Paragraph("No menu de opções no canto superior do chat, abra Configurações. Escolha o provedor de IA, informe a API key e o modelo e toque em Salvar. Volte ao chat para conversar.")
+                Paragraph("No menu de opções no canto superior do chat, abra Configurações. Escolha um provedor em nuvem e informe a API key/modelo, ou selecione LiteRT-LM e baixe o modelo recomendado (328 MiB; cerca de 2 GB de memória livre). Toque em Salvar e volte ao chat.")
                 Bullet("Escreva em inglês ou toque em Nova pergunta. O tutor mostra a correção e a próxima pergunta.")
                 Bullet("O histórico do app fica neste aparelho e é independente do Telegram. O chat do app aceita texto; áudios continuam disponíveis no Telegram.")
                 Bullet("Perguntas automáticas e o serviço em segundo plano são exclusivos do Telegram.")
@@ -100,7 +100,7 @@ fun GuideScreen(firstLaunch: Boolean, onClose: () -> Unit) {
                     append(" para preencher o seu Chat ID automaticamente.")
                 })
                 Step(4, buildAnnotatedString {
-                    append("Escolha Gemini, Grok ou Groq Cloud na seção de IA. Para Gemini, crie a chave em ")
+                    append("Na seção de IA, escolha um provedor em nuvem e crie uma API key, ou escolha LiteRT-LM e baixe o Qwen3 0.6B pelo app (328 MiB; Wi-Fi recomendado). Para Gemini, crie a chave em ")
                     link("aistudio.google.com/apikey", GEMINI_KEY_URL)
                     append("; para Grok, crie a chave da xAI em ")
                     link("console.x.ai", GROK_KEY_URL)
@@ -140,6 +140,7 @@ fun GuideScreen(firstLaunch: Boolean, onClose: () -> Unit) {
                 Bullet("Com Gemini, você recebe transcrição, correção, explicação e dicas aproximadas de pronúncia.")
                 Bullet("Com Grok, o áudio é transcrito pela API de voz da xAI e o texto é corrigido; pronúncia não é avaliada.")
                 Bullet("Com Groq Cloud, o áudio é transcrito com Whisper e o texto é corrigido; pronúncia não é avaliada.")
+                Bullet("LiteRT-LM local aceita texto; para responder por áudio no Telegram, selecione um provedor em nuvem.")
                 Bullet("O uso das APIs pode consumir créditos ou gerar cobrança; confira os preços e limites do provedor escolhido.")
             }
 
@@ -158,7 +159,7 @@ fun GuideScreen(firstLaunch: Boolean, onClose: () -> Unit) {
                 Bullet("Salvar: grava as configurações.")
                 Bullet("Testar conexão: verifica a chave de IA; se o Telegram estiver configurado, verifica também o bot e envia uma mensagem de teste.")
                 Bullet("Liberar otimização de bateria: evita que o Android pause o tutor. Recomendado.")
-                Bullet("Modelo: toque em \"Buscar modelos de...\" para carregar os que sua API key pode usar e selecione um. Se algum responder com erro 503, tente outro modelo da lista.")
+                Bullet("Modelo na nuvem: toque em \"Buscar modelos de...\" para carregar os que sua API key pode usar. Para LiteRT-LM, baixe o Qwen3 0.6B pelo app; a execução precisa de cerca de 2 GB de memória livre. Se um modelo na nuvem responder com erro 503, tente outro da lista.")
             }
 
             GuideSection("🛠️ Problemas comuns") {
@@ -173,8 +174,9 @@ fun GuideScreen(firstLaunch: Boolean, onClose: () -> Unit) {
 
             GuideSection("🔒 Privacidade") {
                 Paragraph(
-                    "O token, o Chat ID, as API keys e o histórico do chat no app ficam salvos neste aparelho, sem criptografia. " +
-                        "As mensagens vão ao provedor de IA escolhido; as conversas do Telegram também passam pelo Telegram."
+                    "O token, o Chat ID, as API keys, o caminho do modelo e o histórico do chat no app ficam salvos neste aparelho, sem criptografia. " +
+                        "Com LiteRT-LM, o arquivo do modelo é baixado do Hugging Face e fica no armazenamento privado do app; os prompts são processados localmente. " +
+                        "Com um provedor em nuvem, os prompts são enviados a esse provedor; as conversas do Telegram também passam pelo Telegram."
                 )
             }
 

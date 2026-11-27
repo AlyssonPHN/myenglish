@@ -1,6 +1,7 @@
 package com.example.myenglish.domain
 
 import com.example.myenglish.data.gemini.GeminiApi
+import com.example.myenglish.data.litert.LocalLiteRtModel
 import com.example.myenglish.data.grok.GrokApi
 import com.example.myenglish.data.groqcloud.GroqCloudApi
 import com.example.myenglish.data.gemini.InlineMedia
@@ -28,6 +29,7 @@ class TutorEngine(
     private val grok: GrokApi,
     private val groqCloud: GroqCloudApi,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val localLiteRtModel: LocalLiteRtModel? = null,
 ) {
     private val pollMutex = Mutex()
     private val actionMutex = Mutex()
@@ -195,6 +197,9 @@ class TutorEngine(
                     jsonOutput = true,
                 )
             }
+            AiProvider.LITERT_LOCAL -> error(
+                "O modelo LiteRT-LM local aceita texto; respostas por áudio no Telegram não são compatíveis."
+            )
         }
         deliverEvaluation(settings, raw)
     }
@@ -204,6 +209,9 @@ class TutorEngine(
             AiProvider.GEMINI -> gemini.generate(settings.activeApiKey, settings.activeModel, prompt, jsonOutput)
             AiProvider.GROK -> grok.generate(settings.activeApiKey, settings.activeModel, prompt, jsonOutput)
             AiProvider.GROQ_CLOUD -> groqCloud.generate(settings.activeApiKey, settings.activeModel, prompt, jsonOutput)
+            AiProvider.LITERT_LOCAL -> checkNotNull(localLiteRtModel) {
+                "O modelo LiteRT-LM local não está disponível."
+            }.generate(settings.localModelPath, prompt)
         }
 
     private suspend fun deliverEvaluation(settings: Settings, raw: String) {

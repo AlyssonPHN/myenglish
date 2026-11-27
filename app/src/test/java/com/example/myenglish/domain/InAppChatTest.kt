@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import com.example.myenglish.data.chat.ChatRepository
 import com.example.myenglish.data.chat.ChatRole
+import com.example.myenglish.data.settings.AiProvider
 import com.example.myenglish.data.settings.Settings
 import com.example.myenglish.data.settings.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,5 +62,20 @@ class InAppChatTest {
         }
         assertEquals("How are you?", repository.current().pendingQuestion)
         assertEquals(1, repository.current().messages.size)
+    }
+
+    @Test fun `local model configuration can power in-app chat without an API key`() = runTest {
+        val settings = SettingsRepository(MemoryStore())
+        settings.save(Settings(aiProvider = AiProvider.LITERT_LOCAL, localModelPath = "/models/model.litertlm"))
+        var usedLocalSettings = false
+        val chat = DefaultInAppChat(ChatRepository(MemoryStore()), settings) { config, _, _ ->
+            usedLocalSettings = config.aiProvider == AiProvider.LITERT_LOCAL &&
+                config.activeApiKey.isEmpty() && config.localModelPath.endsWith(".litertlm")
+            "What do you like to read?"
+        }
+
+        chat.askQuestion()
+
+        assertTrue(usedLocalSettings)
     }
 }

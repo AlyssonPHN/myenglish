@@ -13,6 +13,7 @@ import com.example.myenglish.ui.settings.SettingsIntent.GroqCloudApiKeyChanged
 import com.example.myenglish.ui.settings.SettingsIntent.GroqCloudModelChanged
 import com.example.myenglish.ui.settings.SettingsIntent.IntervalChanged
 import com.example.myenglish.ui.settings.SettingsIntent.LevelSelected
+import com.example.myenglish.ui.settings.SettingsIntent.LocalModelPathChanged
 
 object SettingsReducer {
 
@@ -28,9 +29,10 @@ object SettingsReducer {
         is GroqCloudApiKeyChanged -> state.edit(FormField.AiApiKey) { copy(groqCloudApiKey = intent.value) }
             .copy(availableModels = emptyList(), modelsProvider = null, modelsLoaded = false)
         is GroqCloudModelChanged -> state.edit(FormField.GeminiModel) { copy(groqCloudModel = intent.value) }
+        is LocalModelPathChanged -> state.edit(FormField.LocalModel) { copy(localModelPath = intent.value) }
         is AiProviderSelected -> state.copy(
             form = state.form.copy(aiProvider = intent.provider),
-            errors = state.errors - FormField.AiApiKey - FormField.GeminiModel,
+            errors = state.errors - FormField.AiApiKey - FormField.GeminiModel - FormField.LocalModel,
             availableModels = emptyList(),
             modelsProvider = null,
             modelsLoaded = false,

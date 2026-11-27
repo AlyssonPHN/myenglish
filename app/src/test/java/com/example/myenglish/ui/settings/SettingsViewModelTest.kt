@@ -4,6 +4,7 @@ import com.example.myenglish.data.settings.EnglishLevel
 import com.example.myenglish.data.settings.AiProvider
 import com.example.myenglish.data.settings.Settings
 import com.example.myenglish.data.state.TutorState
+import com.example.myenglish.data.litert.LocalModelDownloadProgress
 import com.example.myenglish.domain.TutorController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -47,6 +48,13 @@ class SettingsViewModelTest {
             AiProvider.GEMINI -> listOf("gemini-2.5-flash")
             AiProvider.GROK -> listOf("grok-4.7")
             AiProvider.GROQ_CLOUD -> listOf("llama-3.3-70b-versatile")
+            AiProvider.LITERT_LOCAL -> emptyList()
+        }
+        override suspend fun downloadLocalModel(
+            onProgress: suspend (LocalModelDownloadProgress) -> Unit,
+        ): String {
+            onProgress(LocalModelDownloadProgress(343_490_560L, 343_490_560L))
+            return "/models/test.litertlm"
         }
         override suspend fun testConnection(settings: Settings) = "ok"
         override suspend fun sendQuestionNow() = Unit
@@ -130,6 +138,29 @@ class SettingsViewModelTest {
         val groqForm = grokForm.copy(aiProvider = AiProvider.GROQ_CLOUD, groqCloudApiKey = "groq-key")
         assertEquals("groq-key", groqForm.activeApiKey)
         assertEquals("llama-3.3-70b-versatile", groqForm.activeModel)
+    }
+
+    @Test fun `local provider requires an imported model and not an API key`() {
+        val local = Settings(aiProvider = AiProvider.LITERT_LOCAL).toForm()
+        assertTrue(FormField.LocalModel in local.validate())
+        val installed = local.copy(localModelPath = "/models/model.litertlm")
+        assertTrue(installed.validate().isEmpty())
+        assertTrue(installed.toSettings(enabled = false).isAiConfigured)
+        assertEquals("", installed.activeApiKey)
+    }
+
+    @Test fun `model download requires confirmation then saves its path and progress`() = runTest {
+        val vm = SettingsViewModel(FakeController(Settings(aiProvider = AiProvider.LITERT_LOCAL)))
+        vm.onIntent(SettingsIntent.PrepareLocalModelDownload)
+        assertTrue(vm.state.value.showLocalModelConfirmation)
+        assertNull(vm.state.value.busy)
+
+        vm.onIntent(SettingsIntent.ConfirmLocalModelDownload)
+
+        assertFalse(vm.state.value.showLocalModelConfirmation)
+        assertEquals("/models/test.litertlm", vm.state.value.form.localModelPath)
+        assertNull(vm.state.value.localModelDownloadProgress)
+        assertNull(vm.state.value.busy)
     }
 
     @Test fun `loads models for the selected provider and tags the result`() = runTest {

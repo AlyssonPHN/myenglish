@@ -13,6 +13,7 @@ enum class AiProvider(val label: String) {
     GEMINI("Gemini"),
     GROK("Grok (xAI)"),
     GROQ_CLOUD("Groq Cloud"),
+    LITERT_LOCAL("LiteRT-LM (neste aparelho)"),
 }
 
 data class Settings(
@@ -25,6 +26,7 @@ data class Settings(
     val grokModel: String = DEFAULT_GROK_MODEL,
     val groqCloudApiKey: String = "",
     val groqCloudModel: String = DEFAULT_GROQ_CLOUD_MODEL,
+    val localModelPath: String = "",
     val level: EnglishLevel = EnglishLevel.B1,
     val intervalMinutes: Int = DEFAULT_INTERVAL_MINUTES,
     val activeStartHour: Int = 8,
@@ -32,7 +34,10 @@ data class Settings(
     val enabled: Boolean = false,
 ) {
     val isAiConfigured: Boolean
-        get() = activeApiKey.isNotBlank() && activeModel.isNotBlank()
+        get() = when (aiProvider) {
+            AiProvider.LITERT_LOCAL -> localModelPath.isNotBlank()
+            else -> activeApiKey.isNotBlank() && activeModel.isNotBlank()
+        }
 
     val isConfigured: Boolean
         get() = botToken.isNotBlank() && chatId.isNotBlank() && isAiConfigured
@@ -42,6 +47,7 @@ data class Settings(
             AiProvider.GEMINI -> geminiApiKey
             AiProvider.GROK -> grokApiKey
             AiProvider.GROQ_CLOUD -> groqCloudApiKey
+            AiProvider.LITERT_LOCAL -> ""
         }
 
     val activeModel: String
@@ -49,6 +55,7 @@ data class Settings(
             AiProvider.GEMINI -> geminiModel
             AiProvider.GROK -> grokModel
             AiProvider.GROQ_CLOUD -> groqCloudModel
+            AiProvider.LITERT_LOCAL -> localModelPath
         }
 
     companion object {

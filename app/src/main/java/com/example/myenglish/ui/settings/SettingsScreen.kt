@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +36,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -70,6 +72,7 @@ import com.example.myenglish.ui.guide.GEMINI_KEY_URL
 import com.example.myenglish.ui.guide.GROK_KEY_URL
 import com.example.myenglish.ui.guide.GROQ_CLOUD_KEY_URL
 import com.example.myenglish.ui.theme.MyEnglishTheme
+import java.io.File
 
 /** Stateful entry point: wires the ViewModel and handles one-shot effects. */
 @Composable
@@ -80,7 +83,6 @@ fun SettingsRoute(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* Denied is fine: the service still runs, the ongoing notification is just hidden. */ }
-
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
@@ -262,7 +264,7 @@ private fun GeminiCard(state: SettingsState, onIntent: (SettingsIntent) -> Unit)
     val uriHandler = LocalUriHandler.current
     SectionCard("Inteligência artificial") {
         Text(
-            "Escolha o provedor de IA. As perguntas e correções usam a chave e a conta do provedor selecionado.",
+            "Escolha um provedor em nuvem ou importe um modelo para processar as mensagens neste aparelho.",
             style = MaterialTheme.typography.bodySmall,
         )
         Row(
@@ -317,10 +319,69 @@ private fun GeminiCard(state: SettingsState, onIntent: (SettingsIntent) -> Unit)
                     error = state.errors[FormField.AiApiKey],
                 ) { onIntent(SettingsIntent.GroqCloudApiKeyChanged(it)) }
             }
+            AiProvider.LITERT_LOCAL -> {
+                val installedModel = state.form.localModelPath
+                    .takeIf(String::isNotBlank)
+                    ?.let { File(it).isFile } == true
+                Text(
+                    "O modelo roda neste aparelho; seus prompts não são enviados à nuvem. Baixe o modelo recomendado " +
+                        "uma vez para começar.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (installedModel) {
+                    Text("Modelo local instalado • pronto para usar", style = MaterialTheme.typography.bodySmall)
+                }
+                state.errors[FormField.LocalModel]?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                state.localModelDownloadProgress?.let { progress ->
+                    val percent = (progress.fraction * 100).toInt().coerceIn(0, 100)
+                    LinearProgressIndicator(progress = progress.fraction, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "Baixando modelo: $percent% " +
+                            "(${formatMiB(progress.downloadedBytes)} / ${formatMiB(progress.totalBytes)} MiB)",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                BusyButton(
+                    text = if (installedModel) "Modelo baixado"
+                    else "Baixar Qwen3 0.6B (${com.example.myenglish.data.litert.LocalLiteRtModel.MODEL_SIZE_LABEL})",
+                    busy = state.busy == BusyAction.DownloadingLocalModel,
+                    enabled = !state.isBusy && !installedModel,
+                    outlined = true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { onIntent(SettingsIntent.PrepareLocalModelDownload) }
+                if (state.showLocalModelConfirmation) {
+                    AlertDialog(
+                        onDismissRequest = { onIntent(SettingsIntent.DismissLocalModelDownload) },
+                        title = { Text("Baixar modelo local?") },
+                        text = {
+                            Text(
+                                "Qwen3 0.6B ocupa cerca de 328 MiB para baixar e precisa de aproximadamente 2 GB " +
+                                    "de memória livre para executar. O download usa a conexão atual; Wi-Fi é recomendado. " +
+                                    "O arquivo será verificado e guardado neste aparelho.",
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { onIntent(SettingsIntent.ConfirmLocalModelDownload) }) {
+                                Text("Baixar modelo")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { onIntent(SettingsIntent.DismissLocalModelDownload) }) {
+                                Text("Agora não")
+                            }
+                        },
+                    )
+                }
+            }
         }
-        ModelPicker(state, onIntent)
+
+        if (state.form.aiProvider != AiProvider.LITERT_LOCAL) ModelPicker(state, onIntent)
     }
 }
+
+private fun formatMiB(bytes: Long): String = String.format("%.1f", bytes / (1024f * 1024f))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -365,6 +426,7 @@ private fun ModelPicker(state: SettingsState, onIntent: (SettingsIntent) -> Unit
                                 AiProvider.GEMINI -> SettingsIntent.GeminiModelChanged(model)
                                 AiProvider.GROK -> SettingsIntent.GrokModelChanged(model)
                                 AiProvider.GROQ_CLOUD -> SettingsIntent.GroqCloudModelChanged(model)
+                                AiProvider.LITERT_LOCAL -> SettingsIntent.PrepareLocalModelDownload
                             }
                         )
                         expanded = false
