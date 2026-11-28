@@ -108,7 +108,7 @@ class ChatScreenTest {
     }
 
     @Test
-    fun newFeedbackAndQuestionScrollIntoViewAutomatically() {
+    fun newFeedbackAndQuestionAppearAndScrollIntoViewAutomatically() {
         val history = (1..30).map { ChatMessage(ChatRole.USER, "Previous message $it") }
         var state by mutableStateOf(ChatState(messages = history))
         compose.setContent {
@@ -117,23 +117,13 @@ class ChatScreenTest {
         compose.onNode(hasScrollAction()).performScrollToIndex(0)
         compose.runOnIdle {
             state = ChatState(
-                messages = history + ChatMessage(ChatRole.TUTOR, "New feedback"),
-                busy = true,
-                generatingNextQuestion = true,
+                messages = history + ChatMessage(ChatRole.TUTOR, "New feedback") +
+                    ChatMessage(ChatRole.TUTOR, "❓ New question"),
             )
-        }
-        compose.waitUntil(timeoutMillis = 5_000) {
-            runCatching { compose.onNodeWithText("New feedback").assertIsDisplayed() }.isSuccess
-        }
-        compose.onNodeWithText("Gerando a próxima pergunta").assertIsDisplayed()
-        compose.onNodeWithText("Enviar").assertIsNotEnabled()
-
-        compose.runOnIdle {
-            state = ChatState(messages = state.messages + ChatMessage(ChatRole.TUTOR, "❓ New question"))
         }
         compose.waitUntil(timeoutMillis = 5_000) {
             runCatching { compose.onNodeWithText("New question").assertIsDisplayed() }.isSuccess
         }
-        compose.onNodeWithText("Gerando a próxima pergunta").assertDoesNotExist()
+        compose.onNodeWithText("New feedback").assertIsDisplayed()
     }
 }

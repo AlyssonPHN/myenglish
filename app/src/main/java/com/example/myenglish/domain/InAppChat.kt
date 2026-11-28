@@ -4,6 +4,7 @@ import com.example.myenglish.data.chat.ChatHistory
 import com.example.myenglish.data.chat.ChatMessage
 import com.example.myenglish.data.chat.ChatRepository
 import com.example.myenglish.data.chat.ChatRole
+import com.example.myenglish.data.settings.AiProvider
 import com.example.myenglish.data.settings.Settings
 import com.example.myenglish.data.settings.SettingsRepository
 import kotlinx.coroutines.flow.Flow
@@ -43,7 +44,25 @@ class DefaultInAppChat(
         val config = configuredSettings()
         val current = repository.current()
         val prompt = TutorPrompts.inAppEvaluationPrompt(config.level, current.pendingQuestion, text, current.messages)
-        val evaluation = TutorPrompts.parseEvaluation(generate(config, prompt, true))
+        var evaluation = TutorPrompts.parseEvaluation(generate(config, prompt, true))
+        if (TutorPrompts.isQuestionEcho(evaluation.corrected, text, current.pendingQuestion)) {
+            val retry = TutorPrompts.cleanCorrection(
+                generate(config, TutorPrompts.correctionRetryPrompt(text, current.pendingQuestion), false)
+            )
+            evaluation = if (
+                retry.isNotBlank() &&
+                !TutorPrompts.isQuestionEcho(retry, text, current.pendingQuestion)
+            ) {
+                evaluation.copy(corrected = retry)
+            } else {
+                evaluation.copy(
+                    corrected = text,
+                    feedback = TutorPrompts.correctionFailureFeedback(),
+                    score = null,
+                    pronunciation = "",
+                )
+            }
+        }
         var feedback = TutorPrompts.formatEvaluation(evaluation)
         check(feedback.isNotBlank()) { "A IA retornou uma avaliação vazia. Tente novamente." }
         val previousQuestions = current.messages
@@ -66,7 +85,8 @@ class DefaultInAppChat(
     ): String? {
         val excludedQuestions = previousQuestions.toMutableList()
         var candidate = initialQuestion
-        repeat(MAX_QUESTION_ATTEMPTS) {
+        val attempts = if (config.aiProvider == AiProvider.LITERT_LOCAL) 1 else MAX_QUESTION_ATTEMPTS
+        repeat(attempts) {
             val question = candidate?.also { candidate = null }
                 ?: TutorPrompts.cleanQuestion(
                     generate(config, TutorPrompts.questionPrompt(config.level, excludedQuestions), false)
@@ -75,6 +95,11 @@ class DefaultInAppChat(
                 return question
             }
             if (question.isNotBlank()) excludedQuestions += question
+            if (config.aiProvider == AiProvider.LITERT_LOCAL) {
+                return FALLBACK_QUESTIONS.firstOrNull {
+                    !TutorPrompts.isRepeatedQuestion(it, excludedQuestions)
+                }
+            }
         }
         return FALLBACK_QUESTIONS.firstOrNull { !TutorPrompts.isRepeatedQuestion(it, excludedQuestions) }
     }

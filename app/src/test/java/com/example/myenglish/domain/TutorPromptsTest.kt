@@ -36,6 +36,19 @@ class TutorPromptsTest {
         )
     }
 
+    @Test fun `detects when the previous question was echoed as the corrected answer`() {
+        val answer = "I go to work yesterday"
+        val question = "What did you do yesterday?"
+        assertTrue(TutorPrompts.isQuestionEcho(question, answer, question))
+        assertTrue(!TutorPrompts.isQuestionEcho("I went to work yesterday.", answer, question))
+        assertTrue(!TutorPrompts.isQuestionEcho(question, question, question))
+        val retryPrompt = TutorPrompts.correctionRetryPrompt(answer, question)
+        assertTrue(retryPrompt.contains("<student_answer>"))
+        assertTrue(retryPrompt.contains(answer))
+        assertTrue(retryPrompt.contains("</student_answer>"))
+        assertTrue(retryPrompt.contains("must not be used as the answer"))
+    }
+
     @Test fun `clamps score and formats message`() {
         val text = TutorPrompts.formatEvaluation(TutorPrompts.parseEvaluation("""{"corrected":"Hi","feedback":"Ok","score":15}"""))
         assertTrue(text.startsWith("📊 Nota: 10/10"))

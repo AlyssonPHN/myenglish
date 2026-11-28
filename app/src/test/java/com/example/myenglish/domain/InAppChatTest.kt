@@ -90,6 +90,27 @@ class InAppChatTest {
         assertTrue(question != null && !TutorPrompts.isRepeatedQuestion(question, listOf("How are you?")))
     }
 
+    @Test fun `local model falls back after one repeated question instead of running extra inferences`() = runTest {
+        val settings = SettingsRepository(MemoryStore())
+        settings.save(Settings(aiProvider = AiProvider.LITERT_LOCAL, localModelPath = "/models/model.litertlm"))
+        val repository = ChatRepository(MemoryStore())
+        repository.append(
+            listOf(ChatMessage(ChatRole.TUTOR, TutorPrompts.formatQuestion("How are you?"))),
+            "How are you?",
+        )
+        var generationCount = 0
+        val chat = DefaultInAppChat(repository, settings) { _, _, _ ->
+            generationCount++
+            "How are you?"
+        }
+
+        chat.askQuestion()
+
+        val question = repository.current().pendingQuestion
+        assertEquals(1, generationCount)
+        assertTrue(question != null && !TutorPrompts.isRepeatedQuestion(question, listOf("How are you?")))
+    }
+
     @Test fun `repeated next question is regenerated before being shown`() = runTest {
         val settings = SettingsRepository(MemoryStore())
         settings.save(Settings(geminiApiKey = "key"))
@@ -107,6 +128,58 @@ class InAppChatTest {
         val messages = repository.current().messages
         assertEquals("What do you enjoy doing?", repository.current().pendingQuestion)
         assertEquals("❓ What do you enjoy doing?", messages.last().text)
+    }
+
+    @Test fun `local answer uses fallback without a second model call for repeated next question`() = runTest {
+        val settings = SettingsRepository(MemoryStore())
+        settings.save(Settings(aiProvider = AiProvider.LITERT_LOCAL, localModelPath = "/models/model.litertlm"))
+        val repository = ChatRepository(MemoryStore())
+        repository.append(
+            listOf(ChatMessage(ChatRole.TUTOR, TutorPrompts.formatQuestion("How are you?"))),
+            "How are you?",
+        )
+        var generationCount = 0
+        val chat = DefaultInAppChat(repository, settings) { _, _, _ ->
+            generationCount++
+            """{"corrected":"I am fine.","feedback":"Muito bem.","score":9,"next_question":"How are you?"}"""
+        }
+
+        chat.sendAnswer("I am fine")
+
+        val messages = repository.current().messages
+        assertEquals(1, generationCount)
+        assertTrue(messages.last().text.startsWith("❓ "))
+        assertTrue(!TutorPrompts.isRepeatedQuestion(
+            messages.last().text.removePrefix("❓ "),
+            listOf("How are you?"),
+        ))
+    }
+
+    @Test fun `answer feedback does not treat the previous question as a correction`() = runTest {
+        val settings = SettingsRepository(MemoryStore())
+        settings.save(Settings(aiProvider = AiProvider.LITERT_LOCAL, localModelPath = "/models/model.litertlm"))
+        val repository = ChatRepository(MemoryStore())
+        repository.append(
+            listOf(ChatMessage(ChatRole.TUTOR, TutorPrompts.formatQuestion("What did you do yesterday?"))),
+            "What did you do yesterday?",
+        )
+        var generationCount = 0
+        val chat = DefaultInAppChat(repository, settings) { _, prompt, json ->
+            generationCount++
+            when {
+                json -> """{"corrected":"What did you do yesterday?","feedback":"Use the past tense.","score":8,"next_question":"What do you like to do?"}"""
+                prompt.contains("<student_answer>") -> "I went to work yesterday."
+                else -> "What do you like to do?"
+            }
+        }
+
+        chat.sendAnswer("I go to work yesterday")
+
+        val feedback = repository.current().messages[2].text
+        assertTrue(feedback.contains("Versão corrigida:\nI went to work yesterday."))
+        assertTrue(feedback.contains("Use the past tense."))
+        assertTrue(feedback.contains("Nota: 8/10"))
+        assertEquals(2, generationCount)
     }
 
     @Test fun `next question from non-json evaluation is stored in its own card message`() = runTest {

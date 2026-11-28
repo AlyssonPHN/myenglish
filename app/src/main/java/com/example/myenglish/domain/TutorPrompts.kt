@@ -46,8 +46,11 @@ object TutorPrompts {
 
     fun evaluationPrompt(level: EnglishLevel, question: String?, answer: String, recentQuestions: List<String>): String = """
         You are a friendly English tutor for a Brazilian Portuguese speaker whose English level is ${level.name} (CEFR).
-        ${if (question != null) "Question asked: \"$question\"" else "No question was asked; the student sent free writing."}
-        Student's message: "$answer"
+        ${if (question != null) "Question asked (context only; never use this as the student's answer):\n<question>\n$question\n</question>" else "No question was asked; the student sent free writing."}
+        The student's answer to evaluate is only the text inside <student_answer>. Correct this answer, not the question or any other text:
+        <student_answer>
+        $answer
+        </student_answer>
 
         Evaluate the student's English and return a JSON object with exactly these keys:
         - "corrected": the student's message rewritten in natural, correct English keeping their meaning (repeat it if already correct).
@@ -57,6 +60,29 @@ object TutorPrompts {
         Put the next question only in "next_question", never inside "feedback". Use plain strings for every value except "score". Do not put feedback in square brackets or return arrays.
         ${recentBlock(recentQuestions)}
     """.trimIndent()
+
+    fun isQuestionEcho(corrected: String, answer: String, question: String?): Boolean {
+        val normalizedCorrection = normalizeQuestion(corrected)
+        val asked = question?.let(::normalizeQuestion)
+        val original = normalizeQuestion(answer)
+        return normalizedCorrection.isNotBlank() && normalizedCorrection == asked && normalizedCorrection != original
+    }
+
+    fun correctionRetryPrompt(answer: String, question: String?): String = """
+        You are an English tutor. Correct only the student's answer below, preserving its meaning.
+        ${if (question != null) "The previous question is context only and must not be used as the answer:\n<question>\n$question\n</question>" else ""}
+        <student_answer>
+        $answer
+        </student_answer>
+        Return only the corrected student answer. Do not repeat the previous question and do not add feedback or a new question.
+    """.trimIndent()
+
+    fun correctionFailureFeedback() =
+        "Não consegui corrigir esta resposta com segurança; exibindo o texto original."
+
+    fun cleanCorrection(raw: String) = raw.trim()
+        .removePrefix("```").removeSuffix("```")
+        .trim().trim('"', '“', '”').trim()
 
     fun voiceEvaluationPrompt(level: EnglishLevel, question: String?, recentQuestions: List<String>): String = """
         You are a friendly English tutor for a Brazilian Portuguese speaker whose English level is ${level.name} (CEFR).

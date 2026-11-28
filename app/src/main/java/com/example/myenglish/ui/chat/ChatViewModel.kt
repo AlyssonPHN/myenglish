@@ -5,11 +5,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.myenglish.data.chat.ChatMessage
-import com.example.myenglish.data.chat.ChatRole
 import com.example.myenglish.domain.InAppChat
 import com.example.myenglish.ui.mvi.MviViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -17,7 +15,6 @@ data class ChatState(
     val messages: List<ChatMessage> = emptyList(),
     val draft: String = "",
     val busy: Boolean = false,
-    val generatingNextQuestion: Boolean = false,
     val error: String? = null,
 )
 
@@ -60,27 +57,14 @@ class ChatViewModel(private val chat: InAppChat) : MviViewModel<ChatState, ChatI
         try {
             chat.sendAnswer(answer)
             val messages = chat.history.first().messages
-            val last = messages.lastOrNull()
-            val hasNextQuestion = messages.size >= 3 &&
-                messages[messages.lastIndex - 2].role == ChatRole.USER &&
-                messages[messages.lastIndex - 2].text == answer &&
-                messages[messages.lastIndex - 1].role == ChatRole.TUTOR &&
-                last?.role == ChatRole.TUTOR &&
-                last.text.startsWith("❓ ")
             setState {
                 copy(
-                    messages = if (hasNextQuestion) messages.dropLast(1) else messages,
+                    messages = messages,
                     draft = if (draft.trim() == answer) "" else draft,
-                    generatingNextQuestion = hasNextQuestion,
                 )
-            }
-            if (hasNextQuestion) {
-                delay(NEXT_QUESTION_DELAY_MILLIS)
-                setState { copy(messages = messages, generatingNextQuestion = false) }
             }
         } finally {
             presentingAnswer = false
-            setState { copy(generatingNextQuestion = false) }
         }
     }
 
@@ -101,8 +85,6 @@ class ChatViewModel(private val chat: InAppChat) : MviViewModel<ChatState, ChatI
     }
 
     companion object {
-        private const val NEXT_QUESTION_DELAY_MILLIS = 3_000L
-
         fun factory(chat: InAppChat): ViewModelProvider.Factory = viewModelFactory {
             initializer { ChatViewModel(chat) }
         }

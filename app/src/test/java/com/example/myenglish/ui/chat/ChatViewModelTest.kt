@@ -9,8 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -70,8 +68,7 @@ class ChatViewModelTest {
         assertEquals(messages, ChatRepository.decodeMessages(ChatRepository.encodeMessages(messages)))
     }
 
-    @Test fun `feedback is shown immediately and next question appears after three seconds`() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+    @Test fun `feedback and next question are shown as soon as generation completes`() = runTest {
         val chat = FakeChat().apply { nextQuestion = "What next?" }
         val vm = ChatViewModel(chat)
         runCurrent()
@@ -79,19 +76,8 @@ class ChatViewModelTest {
         vm.onIntent(ChatIntent.Send)
         runCurrent()
 
-        assertEquals(listOf("Hello", "Feedback"), vm.state.value.messages.map { it.text })
+        assertEquals(listOf("Hello", "Feedback", "❓ What next?"), vm.state.value.messages.map { it.text })
         assertEquals("❓ What next?", chat.history.value.messages.last().text)
-        assertTrue(vm.state.value.generatingNextQuestion)
-        assertTrue(vm.state.value.busy)
-        vm.onIntent(ChatIntent.NewQuestion)
-        advanceTimeBy(2_999)
-        runCurrent()
-        assertEquals("Feedback", vm.state.value.messages.last().text)
-        assertTrue(vm.state.value.generatingNextQuestion)
-        advanceTimeBy(1)
-        runCurrent()
-        assertEquals("❓ What next?", vm.state.value.messages.last().text)
-        assertFalse(vm.state.value.generatingNextQuestion)
         assertFalse(vm.state.value.busy)
     }
 
@@ -101,6 +87,5 @@ class ChatViewModelTest {
         }
         val vm = ChatViewModel(chat)
         assertEquals("❓ Existing question", vm.state.value.messages.single().text)
-        assertFalse(vm.state.value.generatingNextQuestion)
     }
 }
