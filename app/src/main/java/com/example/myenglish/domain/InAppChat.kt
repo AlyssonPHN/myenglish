@@ -30,8 +30,10 @@ class DefaultInAppChat(
         val questions = current.messages
             .filter { it.role == ChatRole.TUTOR && it.text.startsWith("❓ ") }
             .map { it.text.removePrefix("❓ ") }
-        val question = TutorPrompts.cleanQuestion(generate(config, TutorPrompts.questionPrompt(config.level, questions), false))
-        check(question.isNotBlank()) { "A IA não retornou uma pergunta. Tente novamente." }
+        val question = generateUniqueQuestion(config, questions)
+        check(question != null) {
+            "Não consegui gerar uma pergunta nova. Tente novamente."
+        }
         repository.append(listOf(ChatMessage(ChatRole.TUTOR, TutorPrompts.formatQuestion(question))), question)
     }
 
@@ -42,17 +44,70 @@ class DefaultInAppChat(
         val current = repository.current()
         val prompt = TutorPrompts.inAppEvaluationPrompt(config.level, current.pendingQuestion, text, current.messages)
         val evaluation = TutorPrompts.parseEvaluation(generate(config, prompt, true))
-        val feedback = TutorPrompts.formatEvaluation(evaluation)
+        var feedback = TutorPrompts.formatEvaluation(evaluation)
         check(feedback.isNotBlank()) { "A IA retornou uma avaliação vazia. Tente novamente." }
-        val next = evaluation.nextQuestion?.let(TutorPrompts::cleanQuestion)?.takeIf(String::isNotBlank)
+        val previousQuestions = current.messages
+            .filter { it.role == ChatRole.TUTOR && it.text.startsWith("❓ ") }
+            .map { it.text.removePrefix("❓ ") }
+        val suggestedNext = evaluation.nextQuestion?.let(TutorPrompts::cleanQuestion)?.takeIf(String::isNotBlank)
+        val next = suggestedNext?.let { generateUniqueQuestion(config, previousQuestions, it) }
+        if (suggestedNext != null && next == null) {
+            feedback += "\n\nNão consegui gerar uma pergunta diferente agora. Toque em Nova pergunta para continuar."
+        }
         val messages = mutableListOf(ChatMessage(ChatRole.USER, text), ChatMessage(ChatRole.TUTOR, feedback))
         if (next != null) messages += ChatMessage(ChatRole.TUTOR, TutorPrompts.formatQuestion(next))
         repository.append(messages, next)
+    }
+
+    private suspend fun generateUniqueQuestion(
+        config: Settings,
+        previousQuestions: List<String>,
+        initialQuestion: String? = null,
+    ): String? {
+        val excludedQuestions = previousQuestions.toMutableList()
+        var candidate = initialQuestion
+        repeat(MAX_QUESTION_ATTEMPTS) {
+            val question = candidate?.also { candidate = null }
+                ?: TutorPrompts.cleanQuestion(
+                    generate(config, TutorPrompts.questionPrompt(config.level, excludedQuestions), false)
+                )
+            if (question.isNotBlank() && !TutorPrompts.isRepeatedQuestion(question, excludedQuestions)) {
+                return question
+            }
+            if (question.isNotBlank()) excludedQuestions += question
+        }
+        return FALLBACK_QUESTIONS.firstOrNull { !TutorPrompts.isRepeatedQuestion(it, excludedQuestions) }
     }
 
     private suspend fun configuredSettings(): Settings = settings.current().also {
         check(it.isAiConfigured) {
             "Configure e salve uma API key e modelo ou importe um modelo LiteRT-LM antes de conversar."
         }
+    }
+
+    private companion object {
+        const val MAX_QUESTION_ATTEMPTS = 3
+        val FALLBACK_QUESTIONS = listOf(
+            "What do you usually do on weekends?",
+            "What is your favorite meal, and how do you make it?",
+            "Tell me about a place you would like to visit.",
+            "What is something new you learned recently?",
+            "Describe a movie or book you really enjoyed.",
+            "What do you like doing with your friends?",
+            "What is one thing you would like to get better at?",
+            "Describe your ideal day off.",
+            "What kind of music do you enjoy, and when do you listen to it?",
+            "What is a happy memory from your childhood?",
+            "If you could learn any new skill, what would you choose?",
+            "What is something you are looking forward to?",
+            "Describe a person who has taught you something important.",
+            "What would you change about your daily routine?",
+            "What is the best trip you have ever taken?",
+            "How do you like to relax after a busy day?",
+            "What is a tradition you enjoy with your family?",
+            "If you could live in another city, where would you choose?",
+            "What is something you would like to try for the first time?",
+            "What do you think makes a good friend?",
+        )
     }
 }

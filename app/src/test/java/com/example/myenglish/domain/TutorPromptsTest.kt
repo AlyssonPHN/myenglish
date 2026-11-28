@@ -27,6 +27,15 @@ class TutorPromptsTest {
         assertNull(evaluation.nextQuestion)
     }
 
+    @Test fun `recognizes repeated questions despite case and punctuation differences`() {
+        assertTrue(
+            TutorPrompts.isRepeatedQuestion(
+                "How are you?",
+                listOf("How are you!"),
+            )
+        )
+    }
+
     @Test fun `clamps score and formats message`() {
         val text = TutorPrompts.formatEvaluation(TutorPrompts.parseEvaluation("""{"corrected":"Hi","feedback":"Ok","score":15}"""))
         assertTrue(text.startsWith("📊 Nota: 10/10"))

@@ -5,6 +5,7 @@ import com.example.myenglish.data.chat.ChatRole
 import com.example.myenglish.data.settings.EnglishLevel
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 data class Evaluation(
     val corrected: String,
@@ -23,6 +24,7 @@ object TutorPrompts {
         You are a friendly English tutor chatting with a Brazilian Portuguese speaker whose English level is ${level.name} (CEFR).
         Write ONE short open-ended question in English that makes the student practice writing a few sentences.
         Vary topics (daily life, work, travel, food, opinions, hypotheticals, past experiences, future plans) and use grammar and vocabulary appropriate for the level.
+        The question must be different from every question listed below, including in wording and topic.
         ${recentBlock(recentQuestions)}
         Reply with only the question text, with no preamble, quotes or translation.
     """.trimIndent()
@@ -136,6 +138,11 @@ object TutorPrompts {
 
     fun cleanQuestion(raw: String) = raw.trim().trim('"', '“', '”').trim()
 
+    fun isRepeatedQuestion(question: String, recentQuestions: List<String>): Boolean {
+        val normalized = normalizeQuestion(question)
+        return normalized.isNotEmpty() && recentQuestions.any { normalizeQuestion(it) == normalized }
+    }
+
     private fun recentBlock(recent: List<String>): String =
         if (recent.isEmpty()) ""
         else "Do not repeat or closely paraphrase these recent questions:\n" +
@@ -149,6 +156,9 @@ object TutorPrompts {
             trimmed
         }
     }
+
+    private fun normalizeQuestion(question: String) =
+        question.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
 
     private fun parseLabeledEvaluation(raw: String): Evaluation {
         val match = NEXT_QUESTION_LABEL.find(raw)

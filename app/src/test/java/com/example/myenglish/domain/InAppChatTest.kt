@@ -3,6 +3,7 @@ package com.example.myenglish.domain
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import com.example.myenglish.data.chat.ChatMessage
 import com.example.myenglish.data.chat.ChatRepository
 import com.example.myenglish.data.chat.ChatRole
 import com.example.myenglish.data.settings.AiProvider
@@ -44,6 +45,68 @@ class InAppChatTest {
         assertEquals("I am fine", restored.messages[1].text)
         assertTrue(restored.messages[2].text.contains("Muito bem."))
         assertTrue(prompts[1].contains("How are you?"))
+    }
+
+    @Test fun `new question retries when the model repeats a recent question`() = runTest {
+        val settings = SettingsRepository(MemoryStore())
+        settings.save(Settings(geminiApiKey = "key"))
+        val repository = ChatRepository(MemoryStore())
+        repository.append(
+            listOf(ChatMessage(ChatRole.TUTOR, TutorPrompts.formatQuestion("How are you?"))),
+            "How are you?",
+        )
+        val responses = ArrayDeque(listOf("How are you?", "What do you enjoy doing?"))
+        val prompts = mutableListOf<String>()
+        val chat = DefaultInAppChat(repository, settings) { _, prompt, _ ->
+            prompts += prompt
+            responses.removeFirst()
+        }
+
+        chat.askQuestion()
+
+        assertEquals("What do you enjoy doing?", repository.current().pendingQuestion)
+        assertEquals(2, prompts.size)
+        assertTrue(prompts[1].contains("How are you?"))
+    }
+
+    @Test fun `new question uses a fresh fallback when the model keeps repeating`() = runTest {
+        val settings = SettingsRepository(MemoryStore())
+        settings.save(Settings(geminiApiKey = "key"))
+        val repository = ChatRepository(MemoryStore())
+        repository.append(
+            listOf(ChatMessage(ChatRole.TUTOR, TutorPrompts.formatQuestion("How are you?"))),
+            "How are you?",
+        )
+        var generationCount = 0
+        val chat = DefaultInAppChat(repository, settings) { _, _, _ ->
+            generationCount++
+            "How are you?"
+        }
+
+        chat.askQuestion()
+
+        val question = repository.current().pendingQuestion
+        assertEquals(3, generationCount)
+        assertTrue(question != null && !TutorPrompts.isRepeatedQuestion(question, listOf("How are you?")))
+    }
+
+    @Test fun `repeated next question is regenerated before being shown`() = runTest {
+        val settings = SettingsRepository(MemoryStore())
+        settings.save(Settings(geminiApiKey = "key"))
+        val repository = ChatRepository(MemoryStore())
+        repository.append(
+            listOf(ChatMessage(ChatRole.TUTOR, TutorPrompts.formatQuestion("How are you?"))),
+            "How are you?",
+        )
+        val regeneratingChat = DefaultInAppChat(repository, settings) { _, _, json ->
+            if (json) """{"corrected":"I am fine.","feedback":"Muito bem.","score":9,"next_question":"How are you?"}"""
+            else "What do you enjoy doing?"
+        }
+        regeneratingChat.sendAnswer("I am fine")
+
+        val messages = repository.current().messages
+        assertEquals("What do you enjoy doing?", repository.current().pendingQuestion)
+        assertEquals("❓ What do you enjoy doing?", messages.last().text)
     }
 
     @Test fun `next question from non-json evaluation is stored in its own card message`() = runTest {
