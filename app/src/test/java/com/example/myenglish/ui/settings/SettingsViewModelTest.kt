@@ -31,6 +31,7 @@ class SettingsViewModelTest {
         val stored = MutableStateFlow(initial)
         var enabledCalls = mutableListOf<Boolean>()
         var detectedChatId: Long? = 123456L
+        val preparedModelPaths = mutableListOf<String>()
 
         override val settings: Flow<Settings> = stored
         override val tutorState: Flow<TutorState> = MutableStateFlow(TutorState())
@@ -55,6 +56,10 @@ class SettingsViewModelTest {
         ): String {
             onProgress(LocalModelDownloadProgress(343_490_560L, 343_490_560L))
             return "/models/test.litertlm"
+        }
+        override suspend fun prepareLocalModel(modelPath: String): Boolean {
+            preparedModelPaths += modelPath
+            return true
         }
         override suspend fun testConnection(settings: Settings) = "ok"
         override suspend fun sendQuestionNow() = Unit
@@ -150,7 +155,8 @@ class SettingsViewModelTest {
     }
 
     @Test fun `model download requires confirmation then saves its path and progress`() = runTest {
-        val vm = SettingsViewModel(FakeController(Settings(aiProvider = AiProvider.LITERT_LOCAL)))
+        val controller = FakeController(Settings(aiProvider = AiProvider.LITERT_LOCAL))
+        val vm = SettingsViewModel(controller)
         vm.onIntent(SettingsIntent.PrepareLocalModelDownload)
         assertTrue(vm.state.value.showLocalModelConfirmation)
         assertNull(vm.state.value.busy)
@@ -159,8 +165,30 @@ class SettingsViewModelTest {
 
         assertFalse(vm.state.value.showLocalModelConfirmation)
         assertEquals("/models/test.litertlm", vm.state.value.form.localModelPath)
+        assertEquals(listOf("/models/test.litertlm"), controller.preparedModelPaths)
         assertNull(vm.state.value.localModelDownloadProgress)
         assertNull(vm.state.value.busy)
+    }
+
+    @Test fun `selecting local provider prepares an already downloaded model`() = runTest {
+        val controller = FakeController(
+            Settings(aiProvider = AiProvider.GEMINI, localModelPath = "/models/model.litertlm"),
+        )
+        val vm = SettingsViewModel(controller)
+
+        vm.onIntent(SettingsIntent.AiProviderSelected(AiProvider.LITERT_LOCAL))
+
+        assertEquals(listOf("/models/model.litertlm"), controller.preparedModelPaths)
+    }
+
+    @Test fun `saved local provider prepares its model when settings load`() = runTest {
+        val controller = FakeController(
+            Settings(aiProvider = AiProvider.LITERT_LOCAL, localModelPath = "/models/model.litertlm"),
+        )
+
+        SettingsViewModel(controller)
+
+        assertEquals(listOf("/models/model.litertlm"), controller.preparedModelPaths)
     }
 
     @Test fun `loads models for the selected provider and tags the result`() = runTest {

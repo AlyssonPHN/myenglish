@@ -78,6 +78,8 @@ class DefaultTutorController(
         onProgress: suspend (LocalModelDownloadProgress) -> Unit,
     ): String = localLiteRtModel.download(onProgress)
 
+    override suspend fun prepareLocalModel(modelPath: String): Boolean = localLiteRtModel.prepare(modelPath)
+
     override suspend fun testConnection(settings: Settings): String {
         val botName = if (settings.botToken.isNotBlank() && settings.chatId.isNotBlank()) {
             telegram.getMe(settings.botToken)

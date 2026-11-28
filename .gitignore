@@ -11,6 +11,7 @@
 /.idea/deploymentTargetSelector.xml
 /.idea/.name
 /.idea/appInsightsSettings.xml
+/.idea/deviceManager.xml
 /.idea/codeStyles/
 .DS_Store
 /build

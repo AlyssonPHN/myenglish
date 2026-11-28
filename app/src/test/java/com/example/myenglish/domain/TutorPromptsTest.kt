@@ -1,5 +1,7 @@
 package com.example.myenglish.domain
 
+import com.example.myenglish.data.chat.ChatMessage
+import com.example.myenglish.data.chat.ChatRole
 import com.example.myenglish.data.settings.EnglishLevel
 import com.example.myenglish.data.telegram.TelegramAudio
 import org.junit.Assert.assertEquals
@@ -52,6 +54,30 @@ class TutorPromptsTest {
         assertTrue(prompt.contains("\"transcript\""))
         assertTrue(prompt.contains("\"pronunciation\""))
         assertTrue(prompt.contains("What did you do?"))
+    }
+
+    @Test fun `in-app evaluation keeps only three recent questions as context`() {
+        val history = listOf(
+            ChatMessage(ChatRole.TUTOR, "❓ First old question?"),
+            ChatMessage(ChatRole.TUTOR, "Old feedback that should not be repeated."),
+            ChatMessage(ChatRole.TUTOR, "❓ Second question?"),
+            ChatMessage(ChatRole.TUTOR, "❓ Third question?"),
+            ChatMessage(ChatRole.TUTOR, "❓ Fourth question?"),
+        )
+
+        val prompt = TutorPrompts.inAppEvaluationPrompt(
+            EnglishLevel.B1,
+            "Current question?",
+            "Current answer.",
+            history,
+        )
+
+        assertTrue(prompt.contains("Second question?"))
+        assertTrue(prompt.contains("Third question?"))
+        assertTrue(prompt.contains("Fourth question?"))
+        assertTrue(!prompt.contains("First old question?"))
+        assertTrue(!prompt.contains("Old feedback"))
+        assertTrue(prompt.contains("Current answer."))
     }
 
     @Test fun `audio limits`() {

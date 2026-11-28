@@ -26,7 +26,7 @@ Each user configures an API key for a selected cloud provider, or imports a loca
 - **In-app text chat** on the main screen, with a special entrance animation for tutor feedback and highlighted question cards. After feedback, a progress indicator is shown for three seconds before the already-generated next question appears; the chat scrolls to each new item. Its local history and pending question are independent of Telegram.
 - Questions adapted to the learner's level (A1–C2).
 - **AI provider**: choose Gemini, Grok (xAI), Groq Cloud or LiteRT-LM on-device. Each cloud provider keeps its own key/model; LiteRT-LM uses a model file imported from the device.
-- **On-device inference**: LiteRT-LM downloads Qwen3 0.6B (about 328 MiB) from the official LiteRT Community model on Hugging Face, with explicit confirmation, progress, and SHA-256 verification. After downloading, local chat needs no API key or network connection. Model generation uses the phone CPU and requires about 2 GB of free memory.
+- **On-device inference**: LiteRT-LM downloads Qwen3 0.6B (about 328 MiB) from the official LiteRT Community model on Hugging Face, with explicit confirmation, progress, and SHA-256 verification. After downloading, local chat needs no API key or network connection. The app prefers GPU acceleration, explicitly falls back to CPU if GPU initialization is unavailable, and prepares the model in the background when LiteRT-LM is selected. About 2 GB of free memory is required.
 - **Voice answers**: send a voice message (up to 2 min). Gemini analyzes audio directly and can provide approximate pronunciation tips. Grok transcribes the audio through xAI's speech API and evaluates the transcript; it does not assess pronunciation.
 - Groq Cloud transcribes audio with Whisper Large V3 Turbo and evaluates the transcript; it does not assess pronunciation.
 - **Available models**: enter the key and tap **Buscar modelos disponíveis** (Fetch available models) to load models compatible with the selected provider. A listed model may still be temporarily unavailable or require credits.
@@ -54,7 +54,7 @@ Each user configures an API key for a selected cloud provider, or imports a loca
 3. Tap **Voltar** to return to the chat. Write an English message and tap **Enviar**, or tap **Nova pergunta** to start with a question. The tutor displays feedback and, when provided by the AI, the next question.
 4. The chat keeps its own pending question and up to 100 messages on the device; it is separate from Telegram and is not synchronized with it. If sending fails, the draft remains available for retry.
 
-The in-app chat accepts text only and does not schedule questions or require Telegram, a bot, or the background service. Cloud providers require internet and a saved key/model. LiteRT-LM downloads Qwen3 0.6B (about 328 MiB) once, stores it in the app's private storage, and runs it locally on CPU; around 2 GB of free memory is needed. Wi-Fi is recommended for the download.
+The in-app chat accepts text only and does not schedule questions or require Telegram, a bot, or the background service. Cloud providers require internet and a saved key/model. LiteRT-LM downloads Qwen3 0.6B (about 328 MiB) once, stores it in the app's private storage, and runs it locally with GPU acceleration and CPU fallback; around 2 GB of free memory is needed. The model is prepared in the background when LiteRT-LM is selected. Wi-Fi is recommended for the download.
 
 #### Telegram (optional)
 
@@ -112,7 +112,7 @@ Telegram service / worker ──▶ TutorEngine ──▶ Telegram API + cloud/l
 - Kotlin 2.4, AGP 9.5 (built-in Kotlin), Gradle 9.6, JDK 17
 - minSdk 31 (Android 12), target/compileSdk 37
 - Jetpack Compose + Material 3, Lifecycle ViewModel
-- LiteRT-LM 0.20.0 (CPU backend; imported `.litertlm` models)
+- LiteRT-LM 0.20.0 (GPU backend with CPU fallback; `.litertlm` models)
 - WorkManager, DataStore Preferences
 - OkHttp + org.json, Kotlin Coroutines
 
@@ -161,7 +161,7 @@ Cada usuário configura uma chave para o provedor em nuvem ou importa um modelo 
 - **Chat por texto na tela principal**, com animação especial para o feedback do tutor e cartões de pergunta destacados. Após o feedback, um indicador aparece por três segundos antes de mostrar a próxima pergunta já gerada; o chat rola automaticamente para cada novo conteúdo. O histórico local e a pergunta pendente são independentes do Telegram.
 - Perguntas adaptadas ao nível (A1–C2).
 - **Provedor de IA**: escolha Gemini, Grok (xAI), Groq Cloud ou LiteRT-LM local. Cada provedor em nuvem mantém sua própria chave/modelo; o LiteRT-LM usa um arquivo importado do aparelho.
-- **Inferência no aparelho**: o app baixa Qwen3 0.6B (cerca de 328 MiB) do modelo oficial LiteRT Community no Hugging Face, com confirmação explícita, progresso e verificação SHA-256. Depois, o chat local não precisa de API key nem conexão de rede. O modelo roda na CPU e requer cerca de 2 GB de memória livre.
+- **Inferência no aparelho**: o app baixa Qwen3 0.6B (cerca de 328 MiB) do modelo oficial LiteRT Community no Hugging Face, com confirmação explícita, progresso e verificação SHA-256. Depois, o chat local não precisa de API key nem conexão de rede. O app prioriza a GPU, usa a CPU como fallback explícito se a inicialização da GPU não estiver disponível e prepara o modelo em segundo plano quando LiteRT-LM é selecionado. São necessários cerca de 2 GB de memória livre.
 - **Respostas por áudio**: mande uma mensagem de voz (até 2 min). Com Gemini, o áudio é analisado diretamente e pode receber dicas aproximadas de pronúncia. Com Grok, o áudio é transcrito pela API de voz da xAI e a transcrição é corrigida; pronúncia não é avaliada.
 - Com Groq Cloud, áudios são transcritos pelo Whisper Large V3 Turbo e o texto é corrigido; não há avaliação de pronúncia.
 - **Modelos disponíveis**: preencha a chave e toque em **Buscar modelos disponíveis** para consultar modelos compatíveis com o provedor. Um modelo listado ainda pode ficar temporariamente indisponível ou exigir créditos.
@@ -189,7 +189,7 @@ Cada usuário configura uma chave para o provedor em nuvem ou importa um modelo 
 3. Toque em **Voltar** para retornar ao chat. Escreva uma mensagem em inglês e toque em **Enviar**, ou toque em **Nova pergunta** para começar com uma pergunta. O tutor mostra a correção e, quando a IA fornecer, a próxima pergunta.
 4. O chat mantém sua própria pergunta pendente e até 100 mensagens no aparelho; ele é separado do Telegram e não é sincronizado com ele. Se o envio falhar, o texto permanece disponível para tentar novamente.
 
-O chat no app aceita somente texto; não agenda perguntas e não exige Telegram, bot ou serviço em segundo plano. Provedores em nuvem precisam de internet e chave/modelo salvos. LiteRT-LM baixa Qwen3 0.6B uma vez (cerca de 328 MiB), guarda o modelo no armazenamento privado do app e executa localmente na CPU; são necessários aproximadamente 2 GB de memória livre. Recomenda-se Wi-Fi para baixar.
+O chat no app aceita somente texto; não agenda perguntas e não exige Telegram, bot ou serviço em segundo plano. Provedores em nuvem precisam de internet e chave/modelo salvos. LiteRT-LM baixa Qwen3 0.6B uma vez (cerca de 328 MiB), guarda o modelo no armazenamento privado do app e executa localmente, priorizando a GPU e usando a CPU como fallback explícito; são necessários aproximadamente 2 GB de memória livre. O modelo é preparado em segundo plano ao selecionar LiteRT-LM. Recomenda-se Wi-Fi para baixar.
 
 #### Telegram (opcional)
 
@@ -267,6 +267,6 @@ Testes unitários (`app/src/test`): regras de horário, prompts/parsing, parsers
 - O fluxo real ponta a ponta com Telegram/Gemini não foi testado no ambiente de desenvolvimento (rede bloqueava `api.telegram.org`); UI, serviço, WorkManager e permissões foram validados em emulador.
 - Na **Google Play**, o tipo de serviço `specialUse` e o pedido direto de isenção de otimização de bateria exigem justificativa/revisão. Para distribuição por APK não há impedimento.
 - Os textos estão fixos em português (sem `strings.xml` de i18n completo).
-- O LiteRT-LM baixa Qwen3 0.6B (cerca de 328 MiB) do Hugging Face com SHA-256 fixado no app. O download requer internet; depois, o modelo é executado localmente na CPU e os prompts não são enviados à nuvem. A licença do modelo é Apache 2.0.
+- O LiteRT-LM baixa Qwen3 0.6B (cerca de 328 MiB) do Hugging Face com SHA-256 fixado no app. O download requer internet; depois, o modelo é executado localmente priorizando a GPU, com fallback explícito para CPU, e os prompts não são enviados à nuvem. A licença do modelo é Apache 2.0.
 - A disponibilidade e os limites dependem do provedor. Groq Cloud tem cotas gratuitas que podem mudar ou ser atingidas; xAI Grok e transcrição de áudio podem gerar cobrança. Confira limites e preços antes de usar.
 - Áudios: limite de 2 minutos (e < 20 MB, limite do `getFile` do Telegram); consomem mais cota que texto; o feedback de pronúncia é uma estimativa da IA, não uma avaliação fonética precisa.

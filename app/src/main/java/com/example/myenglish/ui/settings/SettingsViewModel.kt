@@ -4,11 +4,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.myenglish.data.settings.AiProvider
 import com.example.myenglish.data.state.TutorState
 import com.example.myenglish.data.litert.LocalModelDownloadProgress
 import com.example.myenglish.domain.TutorController
 import com.example.myenglish.ui.mvi.MviViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -19,6 +21,7 @@ class SettingsViewModel(
     private val controller: TutorController,
     private val zone: ZoneId = ZoneId.systemDefault(),
 ) : MviViewModel<SettingsState, SettingsIntent, SettingsEffect>(SettingsState()) {
+    private var localModelPreparationJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -33,6 +36,7 @@ class SettingsViewModel(
                     firstLaunch = !guideSeen,
                 )
             }
+            prepareLocalModelIfSelected()
         }
         viewModelScope.launch {
             controller.tutorState.collect { tutorState -> setState { copy(status = tutorState.toUi()) } }
@@ -44,7 +48,14 @@ class SettingsViewModel(
 
     override fun onIntent(intent: SettingsIntent) {
         when (intent) {
-            is SettingsIntent.FormIntent -> setState { SettingsReducer.reduce(this, intent) }
+            is SettingsIntent.FormIntent -> {
+                setState { SettingsReducer.reduce(this, intent) }
+                when (intent) {
+                    is SettingsIntent.AiProviderSelected -> prepareLocalModelIfSelected()
+                    is SettingsIntent.LocalModelPathChanged -> prepareLocalModelIfSelected()
+                    else -> Unit
+                }
+            }
             SettingsIntent.Save -> runAction(BusyAction.Saving) {
                 if (validateAndSave() != null) sendEffect(SettingsEffect.ShowMessage("Configurações salvas"))
             }
@@ -140,12 +151,42 @@ class SettingsViewModel(
                     SettingsReducer.reduce(this, SettingsIntent.LocalModelPathChanged(path))
                         .copy(availableModels = emptyList(), modelsProvider = null, modelsLoaded = false)
                 }
+                prepareLocalModelIfSelected()
                 sendEffect(SettingsEffect.ShowMessage("Modelo baixado e verificado. Toque em Salvar para ativá-lo."))
             } finally {
                 setState { copy(localModelDownloadProgress = null) }
             }
         }
     }
+
+    private fun prepareLocalModelIfSelected() {
+        val form = currentState.form
+        if (form.aiProvider != AiProvider.LITERT_LOCAL || form.localModelPath.isBlank()) {
+            localModelPreparationJob?.cancel()
+            localModelPreparationJob = null
+            return
+        }
+
+        localModelPreparationJob?.cancel()
+        val modelPath = form.localModelPath
+        localModelPreparationJob = viewModelScope.launch {
+            try {
+                val usedGpu = controller.prepareLocalModel(modelPath)
+                if (!usedGpu && isLocalModelSelected(modelPath)) {
+                    sendEffect(SettingsEffect.ShowMessage("GPU indisponível; o modelo local foi preparado usando a CPU."))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isLocalModelSelected(modelPath)) {
+                    sendEffect(SettingsEffect.ShowMessage(e.message ?: "Não foi possível preparar o modelo local."))
+                }
+            }
+        }
+    }
+
+    private fun isLocalModelSelected(modelPath: String) =
+        currentState.form.aiProvider == AiProvider.LITERT_LOCAL && currentState.form.localModelPath == modelPath
 
     /** Returns the saved settings, or null (and shows errors) when the form is invalid. */
     private suspend fun validateAndSave(requireTelegram: Boolean = currentState.enabled): com.example.myenglish.data.settings.Settings? {

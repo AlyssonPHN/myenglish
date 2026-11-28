@@ -21,6 +21,7 @@ interface TutorController {
     suspend fun detectChatId(botToken: String): Long?
     suspend fun listModels(provider: AiProvider, apiKey: String): List<String>
     suspend fun downloadLocalModel(onProgress: suspend (LocalModelDownloadProgress) -> Unit): String
+    suspend fun prepareLocalModel(modelPath: String): Boolean
 
     /** Validates both APIs and returns a human readable summary. */
     suspend fun testConnection(settings: Settings): String

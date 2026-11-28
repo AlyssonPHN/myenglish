@@ -38,6 +38,7 @@ class LocalLiteRtModel(context: Context) {
     private val mutex = Mutex()
     private var engine: Engine? = null
     private var enginePath: String? = null
+    private var engineUsesGpu = false
 
     suspend fun download(onProgress: suspend (LocalModelDownloadProgress) -> Unit): String =
         withContext(Dispatchers.IO) {
@@ -99,6 +100,7 @@ class LocalLiteRtModel(context: Context) {
                     engine?.close()
                     engine = null
                     enginePath = null
+                    engineUsesGpu = false
                     Files.move(
                         temporaryFile.toPath(),
                         modelFile.toPath(),
@@ -134,22 +136,52 @@ class LocalLiteRtModel(context: Context) {
         }
     }
 
+    suspend fun prepare(modelPath: String): Boolean = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val model = File(modelPath)
+            check(model.isFile && model.length() > 0L) {
+                "O modelo LiteRT-LM não foi encontrado. Baixe o modelo local novamente."
+            }
+            engineFor(model.absolutePath)
+            engineUsesGpu
+        }
+    }
+
     private fun engineFor(path: String): Engine {
         if (enginePath == path) return checkNotNull(engine)
         engine?.close()
-        val created = Engine(EngineConfig(modelPath = path, backend = Backend.CPU()))
-        try {
+        engine = null
+        enginePath = null
+        engineUsesGpu = false
+
+        var gpuEngine: Engine? = null
+        val gpuFailure = try {
+            val created = Engine(EngineConfig(modelPath = path, backend = Backend.GPU()))
+            gpuEngine = created
             created.initialize()
+            engine = created
+            enginePath = path
+            engineUsesGpu = true
+            return created
         } catch (error: Exception) {
-            runCatching { created.close() }
+            runCatching { gpuEngine?.close() }
+            error
+        }
+
+        val cpuEngine = Engine(EngineConfig(modelPath = path, backend = Backend.CPU()))
+        try {
+            cpuEngine.initialize()
+        } catch (cpuError: Exception) {
+            runCatching { cpuEngine.close() }
+            cpuError.addSuppressed(gpuFailure)
             throw IllegalStateException(
-                "Não foi possível carregar o modelo LiteRT-LM neste aparelho. Confira o espaço de memória e tente novamente.",
-                error,
+                "Não foi possível carregar o modelo LiteRT-LM com GPU nem com CPU. Confira a memória disponível e tente novamente.",
+                cpuError,
             )
         }
-        engine = created
+        engine = cpuEngine
         enginePath = path
-        return created
+        return cpuEngine
     }
 
     companion object {

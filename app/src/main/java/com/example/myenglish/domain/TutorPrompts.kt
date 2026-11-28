@@ -1,7 +1,8 @@
 package com.example.myenglish.domain
 
-import com.example.myenglish.data.settings.EnglishLevel
 import com.example.myenglish.data.chat.ChatMessage
+import com.example.myenglish.data.chat.ChatRole
+import com.example.myenglish.data.settings.EnglishLevel
 import org.json.JSONObject
 
 data class Evaluation(
@@ -30,12 +31,15 @@ object TutorPrompts {
         question: String?,
         answer: String,
         history: List<ChatMessage>,
-    ): String = """
-        ${evaluationPrompt(level, question, answer, emptyList())}
-
-        Recent conversation context (the student's current answer is given above):
-        ${history.takeLast(10).joinToString("\n") { "${it.role.name}: ${it.text.take(1200)}" }}
-    """.trimIndent()
+    ): String {
+        val recentQuestions = history
+            .asSequence()
+            .filter { it.role == ChatRole.TUTOR && it.text.startsWith("❓ ") }
+            .map { it.text.removePrefix("❓ ") }
+            .toList()
+            .takeLast(3)
+        return evaluationPrompt(level, question, answer, recentQuestions)
+    }
 
     fun evaluationPrompt(level: EnglishLevel, question: String?, answer: String, recentQuestions: List<String>): String = """
         You are a friendly English tutor for a Brazilian Portuguese speaker whose English level is ${level.name} (CEFR).
@@ -44,7 +48,7 @@ object TutorPrompts {
 
         Evaluate the student's English and return a JSON object with exactly these keys:
         - "corrected": the student's message rewritten in natural, correct English keeping their meaning (repeat it if already correct).
-        - "feedback": a short explanation in Brazilian Portuguese of each mistake (grammar, vocabulary, spelling, naturalness) and one practical tip. If there are no mistakes, praise briefly and suggest a more advanced way to say it.
+        - "feedback": at most two short sentences in Brazilian Portuguese explaining the main mistake and one practical tip. If there are no mistakes, praise briefly.
         - "score": an integer from 0 to 10 for the quality of the English.
         - "next_question": one new open-ended question in English suitable for the level, continuing the conversation naturally.
         ${recentBlock(recentQuestions)}
