@@ -3,6 +3,7 @@ package com.example.myenglish.domain
 import com.example.myenglish.data.chat.ChatMessage
 import com.example.myenglish.data.chat.ChatRole
 import com.example.myenglish.data.settings.EnglishLevel
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class Evaluation(
@@ -51,6 +52,7 @@ object TutorPrompts {
         - "feedback": at most two short sentences in Brazilian Portuguese explaining the main mistake and one practical tip. If there are no mistakes, praise briefly.
         - "score": an integer from 0 to 10 for the quality of the English.
         - "next_question": one new open-ended question in English suitable for the level, continuing the conversation naturally.
+        Put the next question only in "next_question", never inside "feedback". Use plain strings for every value except "score". Do not put feedback in square brackets or return arrays.
         ${recentBlock(recentQuestions)}
     """.trimIndent()
 
@@ -66,6 +68,7 @@ object TutorPrompts {
         - "pronunciation": short, specific feedback in Brazilian Portuguese about pronunciation and fluency: list the words that sounded wrong or unclear and how to pronounce them (simple hints a Brazilian understands, e.g. "think": put the tongue between the teeth for "th"; "live" /ɪ/ is short, unlike "leave"), plus comments on rhythm, hesitation or intonation. If pronunciation was good, say so briefly. Be honest that this is an approximate assessment.
         - "score": an integer from 0 to 10 for the overall quality of the spoken English (grammar, vocabulary and pronunciation).
         - "next_question": one new open-ended question in English suitable for the level, continuing the conversation naturally.
+        Put the next question only in "next_question", never inside "feedback". Use plain strings for every value except "score". Do not put feedback in square brackets or return arrays.
         ${recentBlock(recentQuestions)}
     """.trimIndent()
 
@@ -89,6 +92,7 @@ object TutorPrompts {
         - "pronunciation": say in Brazilian Portuguese that pronunciation cannot be assessed from a text transcript.
         - "score": integer from 0 to 10 for grammar and vocabulary only; do not score pronunciation.
         - "next_question": one new open-ended question in English suitable for this level.
+        Put the next question only in "next_question", never inside "feedback". Use plain strings for every value except "score". Do not put feedback in square brackets or return arrays.
         ${recentBlock(recentQuestions)}
     """.trimIndent()
 
@@ -99,21 +103,31 @@ object TutorPrompts {
             .trim()
         val json = runCatching { JSONObject(cleaned.substring(cleaned.indexOf('{'), cleaned.lastIndexOf('}') + 1)) }
             .getOrNull()
-            ?: return Evaluation(corrected = "", feedback = raw.trim(), score = null, nextQuestion = null)
+            ?: return parseLabeledEvaluation(raw)
+        fun text(key: String): String = when (val value = json.opt(key)) {
+            is JSONArray -> (0 until value.length()).mapNotNull { index ->
+                value.optString(index).takeIf(String::isNotBlank)
+            }.joinToString("\n").trim()
+            is String -> value.trim()
+            null -> ""
+            else -> ""
+        }
         return Evaluation(
-            corrected = json.optString("corrected").trim(),
-            feedback = json.optString("feedback").trim(),
+            corrected = text("corrected"),
+            feedback = unwrapBrackets(text("feedback")),
             score = if (json.has("score")) json.optInt("score").coerceIn(0, 10) else null,
-            nextQuestion = json.optString("next_question").trim().ifBlank { null },
-            transcript = json.optString("transcript").trim(),
-            pronunciation = json.optString("pronunciation").trim(),
+            nextQuestion = text("next_question").ifBlank { null },
+            transcript = text("transcript"),
+            pronunciation = text("pronunciation"),
         )
     }
 
     fun formatEvaluation(evaluation: Evaluation): String = buildString {
         if (evaluation.transcript.isNotBlank()) append("🎙️ Você disse:\n${evaluation.transcript}\n\n")
         evaluation.score?.let { append("📊 Nota: $it/10\n\n") }
-        if (evaluation.corrected.isNotBlank()) append("✍️ Versão corrigida:\n${evaluation.corrected}\n\n")
+        append("✍️ Versão corrigida:\n")
+        append(evaluation.corrected.ifBlank { "A IA não forneceu uma versão corrigida." })
+        append("\n\n")
         if (evaluation.feedback.isNotBlank()) append("💡 ${evaluation.feedback}\n\n")
         if (evaluation.pronunciation.isNotBlank()) append("🗣️ Pronúncia:\n${evaluation.pronunciation}")
     }.trim()
@@ -126,4 +140,30 @@ object TutorPrompts {
         if (recent.isEmpty()) ""
         else "Do not repeat or closely paraphrase these recent questions:\n" +
             recent.takeLast(15).joinToString("\n") { "- $it" }
+
+    private fun unwrapBrackets(text: String): String {
+        val trimmed = text.trim()
+        return if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+            trimmed.substring(1, trimmed.lastIndex).trim()
+        } else {
+            trimmed
+        }
+    }
+
+    private fun parseLabeledEvaluation(raw: String): Evaluation {
+        val match = NEXT_QUESTION_LABEL.find(raw)
+            ?: return Evaluation(corrected = "", feedback = unwrapBrackets(raw.trim()), score = null, nextQuestion = null)
+        val question = cleanQuestion(match.groupValues[1].trim().trimEnd(',', '}'))
+        val feedback = raw.removeRange(match.range).trim().trimEnd(',', '}').trim()
+        return Evaluation(
+            corrected = "",
+            feedback = unwrapBrackets(feedback),
+            score = null,
+            nextQuestion = question.ifBlank { null },
+        )
+    }
+
+    private val NEXT_QUESTION_LABEL = Regex(
+        """(?im)^\s*(?:[-*]\s*)?["']?(?:next[_ ]question|pr[oó]xima pergunta|pergunta seguinte)["']?\s*[:：-]\s*(.+?)\s*$"""
+    )
 }

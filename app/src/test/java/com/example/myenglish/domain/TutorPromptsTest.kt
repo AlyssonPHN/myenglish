@@ -49,6 +49,38 @@ class TutorPromptsTest {
         assertTrue(!text.contains("🎙️") && !text.contains("🗣️"))
     }
 
+    @Test fun `unwraps bracketed array fields from evaluation`() {
+        val evaluation = TutorPrompts.parseEvaluation(
+            """{"corrected":["I went home."],"feedback":["[Use the past tense.]"],"score":8}"""
+        )
+
+        assertEquals("I went home.", evaluation.corrected)
+        assertEquals("Use the past tense.", evaluation.feedback)
+    }
+
+    @Test fun `always shows corrected answer heading when model omits correction`() {
+        val text = TutorPrompts.formatEvaluation(
+            TutorPrompts.parseEvaluation("""{"feedback":"Good effort.","score":7}""")
+        )
+
+        assertTrue(text.contains("✍️ Versão corrigida:\nA IA não forneceu uma versão corrigida."))
+    }
+
+    @Test fun `removes square brackets from plain text fallback`() {
+        val evaluation = TutorPrompts.parseEvaluation("[Great effort!]")
+
+        assertEquals("Great effort!", evaluation.feedback)
+    }
+
+    @Test fun `extracts labeled next question from a non-json response`() {
+        val evaluation = TutorPrompts.parseEvaluation(
+            "Great effort!\nNext question: What do you enjoy doing on weekends?"
+        )
+
+        assertEquals("Great effort!", evaluation.feedback)
+        assertEquals("What do you enjoy doing on weekends?", evaluation.nextQuestion)
+    }
+
     @Test fun `voice prompt asks for transcript and pronunciation`() {
         val prompt = TutorPrompts.voiceEvaluationPrompt(EnglishLevel.B1, "What did you do?", emptyList())
         assertTrue(prompt.contains("\"transcript\""))

@@ -46,6 +46,25 @@ class InAppChatTest {
         assertTrue(prompts[1].contains("How are you?"))
     }
 
+    @Test fun `next question from non-json evaluation is stored in its own card message`() = runTest {
+        val settings = SettingsRepository(MemoryStore())
+        settings.save(Settings(geminiApiKey = "key"))
+        val repository = ChatRepository(MemoryStore())
+        val chat = DefaultInAppChat(repository, settings) { _, _, json ->
+            if (json) "Good effort!\nNext question: What do you enjoy doing on weekends?"
+            else "How are you?"
+        }
+
+        chat.askQuestion()
+        chat.sendAnswer("I am fine")
+
+        val messages = repository.current().messages
+        assertEquals(4, messages.size)
+        assertTrue(messages[2].text.contains("Good effort!"))
+        assertTrue(!messages[2].text.contains("What do you enjoy doing on weekends?"))
+        assertEquals("❓ What do you enjoy doing on weekends?", messages[3].text)
+    }
+
     @Test fun `failed response does not persist answer or change pending question`() = runTest {
         val settings = SettingsRepository(MemoryStore())
         settings.save(Settings(geminiApiKey = "key"))
